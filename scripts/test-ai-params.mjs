@@ -12,7 +12,7 @@
  * 用法：npm run test:ai   （失败以非零码退出）
  */
 
-import { buildAiPrompt, callUpstream, parseAiLines, judgeAiLines, AI_PROVIDERS, resolveProviders, hasAiUpstream } from '../shared/api-handler.js'
+import { buildAiPrompt, callUpstream, parseAiLines, judgeAiLines, AI_PROVIDERS, resolveProviders, hasAiUpstream, judgeAiDetail, patchLinesWithEngine, buildThemePrompt, parseTheme, enrichTheme, aiCompose } from '../shared/api-handler.js'
 import { getCipai } from '../shared/cipai.js'
 import { compose } from '../shared/engine.js'
 
@@ -305,6 +305,97 @@ check(
   'AI_PROVIDERS 里每一家的必需字段都齐（id/label/bases/model/keyEnv）',
   AI_PROVIDERS.every((p) => p.id && p.label && p.bases?.length && p.model && p.keyEnv?.length)
 )
+
+// ── ⑫ 两步生成 + 诊断重写 + 逐句兜底（2026-11-15）──────────────
+// 这一段验的是「别再整首换库存」那条链路：
+//   ① 先用润色稿而不是四个字的原话去填；
+//   ② 不合谱时把「哪句错在哪」喂回去只改那几句；
+//   ③ 还剩个别句子救不回来时，只补那几句，其余保留 AI 的。
+const HX = getCipai('huanxisha')
+const basePoem = compose({ cipaiId: 'huanxisha', prompt: '秋夜独坐', seed: 20261108 })
+const GOOD = basePoem.lines.map((l) => l.text)
+
+// ── parseTheme 的容错 ──
+const t1 = parseTheme('{"theme":"残烛摇窗，夜雨敲阶，独坐待晓","imagery":["残烛","夜雨"],"mood":"寂寥"}')
+check('润色结果能解析出立意', t1?.theme.includes('残烛') === true, JSON.stringify(t1))
+check('润色结果能解析出意象', t1?.imagery?.length === 2 && t1.imagery[0] === '残烛')
+check('润色结果能解析出情绪', t1?.mood === '寂寥')
+check('带 ```json 围栏也能解析', parseTheme('```json\n{"theme":"夜雨敲阶独坐待晓无人共语"}\n```')?.theme.includes('夜雨') === true)
+check('前后夹解释文字也能解析', parseTheme('好的：{"theme":"夜雨敲阶独坐待晓无人共语"} 以上')?.theme.includes('夜雨') === true)
+check(
+  '完全不是 JSON 时退化成整段文字（不因格式报废）',
+  (parseTheme('夜雨敲阶，独坐待晓，阶前积水映着残灯。')?.theme || '').includes('夜雨')
+)
+check('太短的不算润色（不足 8 字返回 null）', parseTheme('{"theme":"想你"}') === null)
+check('润色口令里明确要求只输出 JSON', /只输出\s*JSON/.test(buildThemePrompt('想你')) && buildThemePrompt('想你').includes('想你'))
+
+// ── 意境稿要真的进到填词 prompt 里 ──
+const pNone = buildAiPrompt(HX, '秋夜独坐')
+const pTheme = buildAiPrompt(HX, '秋夜独坐', { theme: '残烛摇窗，夜雨敲阶，独坐待晓。', imagery: ['残烛', '疏钟'] })
+check('没润色稿时用原话', pNone.includes('秋夜独坐'))
+check('有意境稿时【意境】换成稿子', pTheme.includes('残烛摇窗') && !pTheme.includes('【意境】秋夜独坐'))
+check('意境稿的意象也带上', pTheme.includes('宜用意象') && pTheme.includes('疏钟'))
+check('带上意境稿后仍保留格律与 JSON 约束', /只输出\s*JSON/.test(pTheme) && pTheme.includes('共 6 句') && pTheme.includes('◐'))
+
+// ── enrichTheme 走的是真 callUpstream（桩件） ──
+reset()
+reply = () => okReply('{"theme":"残烛摇窗，夜雨敲阶，独坐待晓。","imagery":["残烛"],"mood":"寂寥"}')
+const en = await enrichTheme({ ...MULTI }, '想你')
+check('润色能拿到结果', en.ok === true && en.theme.includes('残烛'), JSON.stringify(en).slice(0, 90))
+check('润色也是走上游链（记录了 provider）', typeof en.provider === 'string' && en.provider.length > 0, en.provider)
+reset()
+reply = () => okReply('抱歉，我无法完成')
+const enBad = await enrichTheme({ ...MULTI }, '想你')
+check('润色失败不抛错，只返回 ok:false', enBad.ok === false && !!enBad.reason, JSON.stringify(enBad).slice(0, 90))
+reply = () => okReply('{"lines":["测试"]}')
+reset()
+
+// ── 诊断重写：第一稿坏一句，第二稿改对 ──
+const badOne = GOOD.map((t, i) => (i === 1 ? t + '多' : t)) // 第 2 句多一个字
+let seenFixPrompt = ''
+reset()
+reply = (n) => {
+  if (n === 1) return okReply(JSON.stringify({ lines: badOne }))
+  // 第二次请求时把 messages 记下来，验「问题清单」真的喂回去了
+  const msgs = sent[1]?.body?.messages || []
+  seenFixPrompt = msgs.map((m) => `${m.role}:${m.content}`).join('\n')
+  return okReply(JSON.stringify({ lines: GOOD }))
+}
+const fixed = await aiCompose({ ...MULTI }, { cipai: HX, prompt: '秋夜独坐', theme: null })
+check('第一稿不合谱 ⇒ 会再发一次（诊断重写）', sent.length === 2, `实际 ${sent.length} 次`)
+check('重写请求带上了「问题清单」', /问题清单/.test(seenFixPrompt), seenFixPrompt.slice(0, 120))
+check('重写请求带上了上一稿正文（assistant 轮）', /role:?assistant|assistant:/.test(seenFixPrompt) || seenFixPrompt.includes('assistant'))
+check('重写后拿到合格的一稿', fixed.ok === true && !fixed.partial, JSON.stringify({ ok: fixed.ok, partial: fixed.partial }).slice(0, 80))
+check('合格稿是原样六句', fixed.ok && fixed.lines.join() === GOOD.join())
+
+// ── 逐句兜底：两稿都只坏一句 ⇒ 返回 partial，交给引擎补那一句 ──
+reset()
+reply = (n) => okReply(JSON.stringify({ lines: n <= 2 ? badOne : GOOD }))
+const partial = await aiCompose({ ...MULTI }, { cipai: HX, prompt: '秋夜独坐', theme: null })
+// 注意：只有第一家会返回 partial，不该继续试后面两家
+check('两稿都只坏一句 ⇒ 返回 partial', partial.ok === true && partial.partial === true, JSON.stringify(partial).slice(0, 100))
+check('partial 指出坏在第 2 句', (partial.badIndexes || []).join() === '1', JSON.stringify(partial.badIndexes))
+check('partial 不会再去试别家（第一家就够用）', sent.length === 2, `实际 ${sent.length} 次`)
+
+const patched = patchLinesWithEngine({ cipai: HX, prompt: '秋夜独坐', lines: badOne, badIndexes: [1], seed: 12345 })
+check('引擎只补坏的那一句', patched.lines[0] === badOne[0] && patched.lines[1] !== badOne[1], patched.lines[1])
+check('补完之后整首合格', judgeAiLines(HX, patched.lines).length === 0, JSON.stringify(judgeAiLines(HX, patched.lines)))
+check('来源标记只标那一句是 engine', patched.sources.join() === 'ai,engine,ai,ai,ai,ai', patched.sources.join())
+check('补的句子字数正确', patched.lines[1].length === HX.lines[1].p.length)
+
+// ── 大面积不合谱 ⇒ 不给 partial（该换家/该整首回落）──
+reset()
+const badAll = GOOD.map((t) => t + '多')
+reply = () => okReply(JSON.stringify({ lines: badAll }))
+const allBad = await aiCompose({ ...MULTI }, { cipai: HX, prompt: '秋夜独坐', theme: null })
+check('整首都不合谱 ⇒ 不返回 partial', allBad.ok === false, JSON.stringify(allBad).slice(0, 120))
+check('整首都不合谱 ⇒ 会把链走完', sent.length >= 4, `实际 ${sent.length} 次`)
+
+// ── 空白：一句不坏时不该多发请求 ──
+reset()
+reply = () => okReply(JSON.stringify({ lines: GOOD }))
+const clean = await aiCompose({ ...MULTI }, { cipai: HX, prompt: '秋夜独坐', theme: null })
+check('一次就合格的稿子只发一次请求', sent.length === 1 && clean.ok === true && !clean.partial, `实际 ${sent.length} 次`)
 
 // ── 汇总 ─────────────────────────────────────────────────────
 console.log('')

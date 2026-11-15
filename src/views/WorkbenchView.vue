@@ -15,6 +15,13 @@ const {
   cipaiList,
   cipaiError,
   prompt,
+  theme,
+  polishing,
+  themeError,
+  autoEnrich,
+  setAutoEnrich,
+  polish,
+  clearTheme,
   selectedCipai,
   vertical,
   setVertical,
@@ -191,6 +198,38 @@ onMounted(async () => {
             小提示：写具体的场景比写抽象的情绪更容易出好句。
             「孤舟一叶听秋雨」比「我很孤独」好用得多。
           </p>
+
+          <!-- ── 第一步：先把原话补成具体情景，摆在眼前让你改 ── -->
+          <div class="row between wrap mt1 polish-row">
+            <button class="btn ghost sm" :disabled="polishing || promptLen < 4" @click="polish">
+              <span v-if="polishing" class="spin">◌</span>
+              <span v-else>✦ 先帮我润色意境</span>
+            </button>
+            <span class="tiny muted">一句话信息太少，模型只能自己编；补成场景再填，才对得上你的心意</span>
+          </div>
+          <p v-if="themeError" class="tiny bad mb0">{{ themeError }}</p>
+
+          <section v-if="theme" class="theme-card mt1" aria-live="polite">
+            <div class="row between wrap">
+              <span class="tiny strong">我这样理解你的意境（可以直接改）</span>
+              <button class="btn ghost sm" @click="clearTheme">✕ 不用</button>
+            </div>
+            <textarea
+              v-model="theme.theme"
+              class="textarea mt1 theme-edit"
+              rows="4"
+              maxlength="400"
+              aria-label="润色后的意境，可编辑"
+            ></textarea>
+            <div v-if="theme.imagery && theme.imagery.length" class="row wrap mt1 chips">
+              <span class="tiny muted">宜用意象</span>
+              <span v-for="w in theme.imagery" :key="w" class="chip">{{ w }}</span>
+            </div>
+            <div class="row between wrap mt1">
+              <button class="btn sm ghost" :disabled="polishing" @click="polish">↻ 再润色一次</button>
+              <span class="tiny muted">改好后点下方「起韵填词」，就按这段意境写</span>
+            </div>
+          </section>
         </section>
 
         <CipaiPicker @show-pattern="showPattern" />
@@ -215,10 +254,16 @@ onMounted(async () => {
           <div v-else-if="genError" class="tiny bad">{{ genError }}</div>
         </div>
 
-        <label class="switch board-toggle">
-          <input :checked="vertical" type="checkbox" @change="setVertical($event.target.checked)" />
-          <span>竖排显示</span>
-        </label>
+        <div class="row cta-toggles">
+          <label class="switch board-toggle">
+            <input :checked="autoEnrich" type="checkbox" @change="setAutoEnrich($event.target.checked)" />
+            <span>先润色再填词</span>
+          </label>
+          <label class="switch board-toggle">
+            <input :checked="vertical" type="checkbox" @change="setVertical($event.target.checked)" />
+            <span>竖排显示</span>
+          </label>
+        </div>
       </div>
 
       <!-- ── 词作 ── -->
@@ -245,6 +290,25 @@ onMounted(async () => {
           </div>
         </template>
       </PoemBoard>
+
+      <!-- ── 这首词是按什么意境写的 / 哪几句是引擎补的 ── -->
+      <section v-if="poem && (poem.theme || poem.fixNote || poem.engineNote)" class="theme-recap mt2">
+        <template v-if="poem.theme">
+          <div class="row between wrap">
+            <span class="tiny strong">
+              {{ poem.themeSource === 'user' ? '按你确认的意境写' : 'AI 补全的意境' }}
+            </span>
+            <span v-if="poem.themeMood" class="tiny muted">情绪：{{ poem.themeMood }}</span>
+          </div>
+          <p class="recap-text">{{ poem.theme }}</p>
+        </template>
+        <p v-if="poem.fixNote" class="tiny muted mb0">◑ {{ poem.fixNote }}</p>
+        <p v-if="poem.engineNote" class="tiny muted mb0">◑ {{ poem.engineNote }}</p>
+        <p v-if="!poem.fixNote" class="tiny muted mb0">
+          <button class="link-quiet" type="button" :disabled="polishing" @click="polish">换个意境再试</button>
+          —— 有时不是模型不行，是描述里能用的东西太少。
+        </p>
+      </section>
 
       <!-- ── 解析 + 辅助工具 ── -->
       <div v-if="poem" class="workbench-layout mt3">
@@ -443,6 +507,69 @@ onMounted(async () => {
 }
 .switch input {
   accent-color: var(--cinnabar);
+}
+.cta-toggles {
+  gap: 16px;
+}
+/* ── 润色意境（两步生成的第一步）────────────────────────── */
+.polish-row {
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.theme-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: linear-gradient(180deg, var(--paper-2), var(--paper));
+}
+.theme-edit {
+  font-family: var(--font-kai);
+  font-size: 0.96rem;
+  line-height: 1.95;
+  color: var(--ink);
+  resize: vertical;
+}
+.chips {
+  gap: 6px;
+  align-items: center;
+}
+.chip {
+  padding: 2px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-family: var(--font-kai);
+  font-size: 0.82rem;
+  line-height: 1.7;
+}
+.strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+/* ── 词作上方：这首是按什么意境写的 ──────────────────────── */
+.theme-recap {
+  padding: 12px 16px;
+  border-left: 3px solid var(--cinnabar);
+  border-radius: 0 var(--r) var(--r) 0;
+  background: var(--paper-2);
+}
+.recap-text {
+  margin: 6px 0 8px;
+  font-family: var(--font-kai);
+  font-size: 0.96rem;
+  line-height: 1.95;
+  color: var(--ink-2);
+}
+.link-quiet {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--cinnabar);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
 }
 @media (max-width: 1024px) {
   .compose-grid {

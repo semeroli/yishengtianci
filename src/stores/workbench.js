@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { Api, visitorId } from '../api.js'
 import { toast } from './ui.js'
 
@@ -8,6 +8,11 @@ import { toast } from './ui.js'
  * 「换整首」= 重新生成全篇（新种子）；
  * 「换一句」= 只替换某一句，并给该句记一个新的动画版本号，
  *             让词作区只重放这一句的落笔动画，而不是整篇重来。
+ *
+ * 2026-11-15 加入「先润色意境」：
+ *   一句话的意境（「想你」）信息量太少，模型只能自己编故事，
+ *   于是生成出来「跟心里想的不搭」。润色一步把原话补成具体情景，
+ *   并且**摆在用户眼前让他改**，改完再填 —— 这才是真正的两步。
  */
 
 const cipaiList = ref([])
@@ -15,11 +20,23 @@ const cipaiLoaded = ref(false)
 const cipaiError = ref('')
 
 const prompt = ref('')
+/** 润色稿：{ theme, imagery[], mood, from, providerLabel } */
+const theme = ref(null)
+const polishing = ref(false)
+const themeError = ref('')
+/** 生成前是否自动先润色（用户没手动润色时生效） */
+const autoEnrich = ref(localStorage.getItem('ys_auto_enrich') !== '0')
 const selectedId = ref('huanxisha')
 const pickerMode = ref(localStorage.getItem('ys_picker_mode') || 'grid') // grid | list
 const filterStyle = ref('')
 const filterSize = ref('')
 const vertical = ref(localStorage.getItem('ys_vertical') !== '0')
+
+/* 用户改了原话，之前润色出来的稿子就过期了 —— 留着会让「描述」和「稿子」
+ * 各说一件事，填出来的词更难对上号。 */
+watch(prompt, () => {
+  if (theme.value && theme.value.from !== prompt.value.trim()) theme.value = null
+})
 
 const poem = ref(null)
 const generating = ref(false)
@@ -87,6 +104,36 @@ export function useWorkbench() {
     } catch {}
   }
 
+  async function polish() {
+    const raw = prompt.value.trim()
+    if (raw.length < 4) {
+      themeError.value = '请先写下你的意境（至少几个字）'
+      return
+    }
+    polishing.value = true
+    themeError.value = ''
+    try {
+      const { data } = await Api.theme({ prompt: raw })
+      theme.value = { ...data, from: raw }
+    } catch (e) {
+      themeError.value = e.message || '润色失败'
+    } finally {
+      polishing.value = false
+    }
+  }
+
+  function clearTheme() {
+    theme.value = null
+    themeError.value = ''
+  }
+
+  function setAutoEnrich(v) {
+    autoEnrich.value = !!v
+    try {
+      localStorage.setItem('ys_auto_enrich', v ? '1' : '0')
+    } catch {}
+  }
+
   async function generate(seed) {
     const c = selectedCipai.value
     if (!c) {
@@ -104,17 +151,29 @@ export function useWorkbench() {
     generating.value = true
     genError.value = ''
     try {
-      const { data } = await Api.generate({
+      const payload = {
         cipaiId: c.id,
         prompt: prompt.value.trim(),
         seed: seed ?? ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0)
-      })
+      }
+      /* 已经润色过（且用户没改原话）⇒ 直接把稿子交给后端，别润色第二遍；
+       * 没润色过 ⇒ 让后端顺手做掉（或按开关跳过）。 */
+      if (theme.value?.theme) {
+        payload.theme = theme.value.theme
+        payload.imagery = theme.value.imagery || []
+        payload.mood = theme.value.mood || ''
+        payload.themeSource = 'user'
+      } else if (!autoEnrich.value) {
+        payload.enrich = false
+      }
+      const { data } = await Api.generate(payload)
       poem.value = data
       for (const k of Object.keys(lineAnim)) delete lineAnim[k]
       data.lines.forEach((_, i) => {
         lineAnim[i] = 1
       })
-      if (data.engineNote) toast(data.engineNote, 'info', 4200)
+      if (data.engineNote) toast(data.engineNote, 'info', 4800)
+      else if (data.fixNote) toast(data.fixNote, 'info', 4800)
     } catch (e) {
       genError.value = e.message || '生成失败'
     } finally {
@@ -195,6 +254,13 @@ export function useWorkbench() {
     cipaiLoaded,
     cipaiError,
     prompt,
+    theme,
+    polishing,
+    themeError,
+    autoEnrich,
+    setAutoEnrich,
+    polish,
+    clearTheme,
     selectedId,
     selectedCipai,
     pickerMode,

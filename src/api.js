@@ -127,6 +127,7 @@ export const del = (p, opts) => api(p, { method: 'DELETE', ...opts })
 
 export const Api = {
   cipai: () => get('/cipai'),
+  theme: (payload) => post('/theme', payload),
   generate: (payload) => post('/generate', { visitorId: visitorId(), ...payload }),
   generateLine: (payload) => post('/generate/line', payload),
   rhyme: (q) => get('/rhyme', { q }),

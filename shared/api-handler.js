@@ -948,8 +948,10 @@ async function callUpstream(env, messages, opts = {}) {
   if (!providers.length) {
     throw new Error('没有任何可用的 AI 上游（未配置 Key：AI_API_KEY / SENSENOVA_API_KEY / INFERX_API_KEY）')
   }
-  const deadline = Date.now() + aiBudgetMs(env)
-  const attemptMs = aiTimeoutMs(env)
+  /* deadline 由调用方传入时（例如「先润色、再填词」要共用一份总预算），
+   * 就按它算剩余，不能各自再开一份 27s —— 那样两步加起来会撞上 CF 的 30s 上限。 */
+  const deadline = opts.deadline || Date.now() + aiBudgetMs(env)
+  const attemptMs = opts.timeoutMs ? Math.min(aiTimeoutMs(env), opts.timeoutMs) : aiTimeoutMs(env)
   const errors = []
 
   for (let i = 0; i < providers.length; i++) {
@@ -980,7 +982,7 @@ async function callUpstream(env, messages, opts = {}) {
   throw err
 }
 
-function buildAiPrompt(cipai, prompt) {
+function buildAiPrompt(cipai, prompt, theme) {
   const groups = cipai.rhymeGroups?.length ? cipai.rhymeGroups : [{ key: true, type: '平' }]
   const buHint = RHYME_BU.filter((b) => b.tone === groups[0].type)
     .slice(0, 4)
@@ -989,10 +991,17 @@ function buildAiPrompt(cipai, prompt) {
   const lines = cipai.lines
     .map((l, i) => `第${i + 1}句(${l.p.length}字)：${l.p}${l.r ? '  ← 押韵' : ''}`)
     .join('\n')
+  /* 有意境稿时用它，没有才退回用户原话。
+   * 这一步是「生成得不像心中所想」的主要解药：四个字的原话信息量太少，
+   * 模型只能自己编一个故事；换成润色稿（时令/地点/人物处境/所见所闻）之后，
+   * 它写出来的东西才对得上号。 */
+  const yijing = theme?.theme
+    ? theme.theme + (theme.imagery?.length ? `\n【宜用意象】${theme.imagery.join('、')}` : '')
+    : prompt || '（无特别要求，请自行立意）'
   return [
     '你是一位精通《词林正韵》的词学专家，擅长依谱填词。',
     `请依下列格律填写一首《${cipai.name}》。`,
-    `【意境】${prompt || '（无特别要求，请自行立意）'}`,
+    `【意境】${yijing}`,
     `【格律】共 ${cipai.lines.length} 句。○=平声 ●=仄声 ◐=可平可仄：`,
     lines,
     `【押韵】标「押韵」的句子押同一${groups[0].type}声韵，建议韵部：${buHint}。`,
@@ -1043,16 +1052,17 @@ function parseAiLines(text, expected) {
  * 体检脚本 probe-models 决定「这个模型能不能用」。抄两份必然慢慢跑偏，
  * 最后变成「本地测着好好的、线上全回落本地引擎」。
  */
-function judgeAiLines(cipai, arr) {
+function judgeAiDetail(cipai, arr) {
   const bad = []
+  const push = (i, msg) => bad.push({ i, msg })
   arr.forEach((line, i) => {
     const spec = cipai.lines[i]
     if (line.length !== spec.p.length) {
-      bad.push(`第${i + 1}句字数 ${line.length}≠${spec.p.length}`)
+      push(i, `第${i + 1}句字数 ${line.length}≠${spec.p.length}`)
       return
     }
     const chk = checkLine(spec.p, line)
-    if (chk.hard > 0) bad.push(`第${i + 1}句平仄失律×${chk.hard}`)
+    if (chk.hard > 0) push(i, `第${i + 1}句平仄失律×${chk.hard}`)
   })
   const groupChars = new Map()
   const buByGroup = new Map()
@@ -1068,35 +1078,203 @@ function judgeAiLines(cipai, arr) {
     }
     const bu = buByGroup.get(key)
     if (!bu) {
-      bad.push(`第${i + 1}句韵脚「${last}」不在预想韵部`)
+      push(i, `第${i + 1}句韵脚「${last}」不在预想韵部`)
       return
     }
     if (!groupChars.has(key)) groupChars.set(key, new Set())
     groupChars.get(key).add(last)
-    if (!charsOf(bu).includes(last)) bad.push(`第${i + 1}句韵脚「${last}」出韵`)
+    if (!charsOf(bu).includes(last)) push(i, `第${i + 1}句韵脚「${last}」出韵`)
   })
   for (const [k, set] of groupChars) {
     const expectCount = cipai.lines.filter((l) => String(l.r) === k).length
-    if (set.size < Math.ceil(expectCount * 0.7)) bad.push(`韵脚字重复过多（${k} 组仅 ${set.size} 个不同字）`)
+    /* i = -1 表示「整首层面的毛病」，没法靠改某一句解决 */
+    if (set.size < Math.ceil(expectCount * 0.7)) push(-1, `韵脚字重复过多（${k} 组仅 ${set.size} 个不同字）`)
   }
   return bad
+}
+
+/** 只要问题描述（对外与体检脚本用的就是这个形状） */
+function judgeAiLines(cipai, arr) {
+  return judgeAiDetail(cipai, arr).map((d) => d.msg)
+}
+
+/* ── 第一步：把「四个字的原话」补成能落笔的意境 ─────────────────
+ *
+ * 这是「生成的词跟心里想的不搭」的根因治理：用户写「想你」两个字，
+ * 模型只能自己编一个故事 —— 编出来的当然不是他想的那件事。
+ * 先把原话补成具体场景（时令/地点/处境/所见所闻），再照着填，
+ * 才对得上号。口令与解析都放在这里，/api/theme 与 /api/generate 共用。
+ */
+function buildThemePrompt(raw) {
+  return [
+    '你是一位词学编辑，负责把作者零碎的一句话整理成一首词可以落笔的「立意」。',
+    `【作者原话】${raw}`,
+    '请把它补成一段 60~110 字的具体情景：',
+    '1. 交代时令、地点、人物处境、眼前所见所闻，以及心绪的起伏；',
+    '2. 不要写抽象评价（「很孤独」「很思念」），只写看得见、听得见、摸得着的东西；',
+    '3. 保留作者原意，不要换成别的故事；叙述里不要出现「我」字；',
+    '4. 另给 3~5 个可用意象，每个 2~4 字（如「残烛」「疏钟」「断雁」）；',
+    '5. 只输出 JSON，不要解释、不要代码块围栏，格式：',
+    '   {"theme":"……","imagery":["…","…"],"mood":"四字以内的情绪"}',
+  ].join('\n')
+}
+
+/** 容错解析润色结果：模型偶尔会多说话、加围栏、漏字段 */
+function parseTheme(text) {
+  let s = String(text || '').trim()
+  s = s.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
+  const tryParse = (t) => {
+    try {
+      return JSON.parse(t)
+    } catch {
+      return null
+    }
+  }
+  let obj = tryParse(s)
+  if (!obj) {
+    const a = s.indexOf('{')
+    const b = s.lastIndexOf('}')
+    if (a >= 0 && b > a) obj = tryParse(s.slice(a, b + 1))
+  }
+  let theme = String(obj?.theme || '').trim()
+  if (!theme) {
+    /* 退化：整段当立意，但把 JSON 的外壳与键名剥掉 —— 宁可给一段毛边文字，
+     * 也不要因为格式不对就退回「用四个字硬填」。 */
+    theme = s
+      .replace(/^[{[][\s\S]*$/, s) // 保留原文
+      .replace(/^[{\[]+|[}\]]+$/g, '')
+      .replace(/"[a-z_]+"\s*:/gi, '')
+      .replace(/["[\]{}]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+  theme = theme.slice(0, 400)
+  /* 模型偶尔会回一句「抱歉，我无法完成」——它满足长度要求，但不是意境。
+   * 不拦掉的话，下一步会拿这句道歉去填词，用户会看到一首莫名其妙的词。 */
+  if (/^(抱歉|对不起|很抱歉|我无法|我不能|作为一个?(AI|人工智能|语言模型|助手))|无法(完成|提供|协助|生成)|不能(提供|完成|生成)/.test(theme.trim())) {
+    return null
+  }
+  const imagery = (Array.isArray(obj?.imagery) ? obj.imagery : [])
+    .map((x) => String(x).replace(/[^\u4e00-\u9fa5]/g, ''))
+    .filter((x) => x.length >= 1 && x.length <= 6)
+    .slice(0, 6)
+  const mood = String(obj?.mood || '')
+    .replace(/[^\u4e00-\u9fa5]/g, '')
+    .slice(0, 12)
+  if (theme.length < 8) return null
+  return { theme, imagery, mood }
+}
+
+/**
+ * 润色意境。失败不抛错 —— 拿不到润色稿就照原话填，总比整首做不了强。
+ */
+async function enrichTheme(env, raw, { timeoutMs, deadline } = {}) {
+  if (!hasAiUpstream(env)) return { ok: false, reason: '未配置 AI 上游' }
+  const messages = [
+    { role: 'system', content: '你是中文词学编辑，只输出 JSON。' },
+    { role: 'user', content: buildThemePrompt(raw) }
+  ]
+  try {
+    const r = await callUpstream(env, messages, {
+      maxTokens: 600,
+      noThink: true,
+      timeoutMs,
+      deadline: deadline || Date.now() + aiBudgetMs(env)
+    })
+    const parsed = parseTheme(r.text)
+    if (!parsed) return { ok: false, reason: '模型没有给出可用的立意', raw: String(r.text).slice(0, 200) }
+    return { ok: true, ...parsed, provider: r.provider, providerLabel: r.providerLabel, model: r.model }
+  } catch (e) {
+    return { ok: false, reason: e?.message || String(e) }
+  }
+}
+
+/**
+ * 第二稿的请求：把「哪几句、错在哪」原样喂回去，只让它改有问题的句子。
+ * 比「整首重来一次」有效得多 —— 整首重来往往在新的地方又错。
+ */
+function buildFixPrompt(cipai, arr, detail) {
+  const problems = detail
+    .filter((d) => d.i >= 0)
+    .map((d) => `- 第${d.i + 1}句：${d.msg.replace(/^第\d+句/, '').trim()}`)
+    .join('\n')
+  const spec = cipai.lines
+    .map((l, i) => `第${i + 1}句(${l.p.length}字)：${l.p}${l.r ? '  ← 押韵' : ''}`)
+    .join('\n')
+  return [
+    '上面这一稿有几处不合谱，请**只重写有问题的句子**，其余句子必须逐字原样保留。',
+    '【问题清单】',
+    problems,
+    '【格律】',
+    spec,
+    '【要求】仍只输出 JSON，格式 {"lines":[...]}；句数、每句字数不得变；押韵句要与已定的韵同韵，且不得与其余韵脚重复。',
+  ].join('\n')
+}
+
+/**
+ * 逐句兜底：AI 那一稿只有个别句子不合谱时，用本地格律引擎**只补那几句**，
+ * 其余保留 AI 的原句。
+ *
+ * 为什么不是「整首换成库存」：那样等于把用户描述的那个意境整首丢掉，
+ * 换来一首合律但与他无关的词 —— 这正是王老师提的第二个问题。
+ * 补句时锁定同一韵部（从已有韵脚字反查），否则补出来的句子会跑到别的韵去，整首散架。
+ */
+function patchLinesWithEngine({ cipai, prompt, lines, badIndexes, seed }) {
+  const out = [...lines]
+  const sources = lines.map(() => 'ai')
+  const rIdx = cipai.lines.findIndex((l) => l.r)
+  let buId = ''
+  if (rIdx >= 0) {
+    const tone = cipai.rhymeGroups.find((g) => String(g.key) === String(cipai.lines[rIdx].r))?.type || '平'
+    const ch = String(out[rIdx] || '').slice(-1)
+    buId = lookupChar(ch).filter((id) => BU_BY_ID[id]?.tone === tone)[0] || ''
+  }
+  const rhymeChars = cipai.lines
+    .map((l, i) => (l.r ? String(out[i] || '').slice(-1) : ''))
+    .filter(Boolean)
+  const baseSeed = Number(seed) >>> 0 || (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0
+  for (const i of badIndexes) {
+    try {
+      const ln = recomposeLine({
+        cipaiId: cipai.id,
+        lineIndex: i,
+        prompt,
+        avoid: [String(out[i] || '')],
+        buId: buId || undefined,
+        rhymeChars,
+        seed: (baseSeed + i * 7919) >>> 0
+      })
+      if (ln?.text && ln.text.length === cipai.lines[i].p.length) {
+        out[i] = ln.text
+        sources[i] = 'engine'
+      }
+    } catch {
+      /* 补不出来就保留 AI 原句，交给后面的整首兜底 */
+    }
+  }
+  return { lines: out, sources }
 }
 
 /**
  * 尝试用大模型填词。
  * 返回 { ok:true, lines, model, provider } 或 { ok:false, reason }
- * 任何一步不达标都退化到本地引擎 —— 宁可退，不给用户一首不合律的词。
+ *
+ * 2026-11-15 起是**四段式**，不是「生成一次、不行就整首换库存」：
+ *   ① 拿润色后的意境生成第一稿；
+ *   ② 不合谱 → 把问题清单喂回去，只重写有问题的那几句（第二稿）；
+ *   ③ 还剩个别句子救不回来 → 返回 partial，由调用方用引擎**只补那几句**；
+ *   ④ 大面积不合谱 / 上游全挂 → 才整首回落本地引擎，并如实说明。
  */
-async function aiCompose(env, { cipai, prompt }) {
+async function aiCompose(env, { cipai, prompt, theme, deadline }) {
   const providers = resolveProviders(env)
   if (!providers.length) {
     return { ok: false, reason: '未配置任何 AI 上游（AI_API_KEY / SENSENOVA_API_KEY / INFERX_API_KEY 都为空）' }
   }
-  const messages = [
+  const baseMessages = [
     { role: 'system', content: '你是精通词律的中文古典诗词专家，只输出 JSON。' },
-    { role: 'user', content: buildAiPrompt(cipai, prompt) }
+    { role: 'user', content: buildAiPrompt(cipai, prompt, theme) }
   ]
-  const deadline = Date.now() + aiBudgetMs(env)
+  const dl = deadline || Date.now() + aiBudgetMs(env)
   const attemptMs = aiTimeoutMs(env)
   // 关思考默认开启：这几家的主力模型多是推理型，不关就会把 max_tokens
   // 整段烧在思考上、正文一个字不吐。要显式关掉才写 AI_DISABLE_THINKING=0。
@@ -1106,10 +1284,10 @@ async function aiCompose(env, { cipai, prompt }) {
   for (let pi = 0; pi < providers.length; pi++) {
     const p = providers[pi]
     let last = null
-    /* 每家最多试 2 次：模型偶尔多吐/少吐一句，重来一次常常就好。
-     * 两次都不合律就换下一家 —— 换模型比在同一个模型上死磕有效得多。 */
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const remaining = deadline - Date.now()
+    let draft = null
+    let messages = baseMessages
+    for (let round = 0; round < 2; round++) {
+      const remaining = dl - Date.now()
       if (remaining < 1200) {
         last = last || '总预算已用完'
         break
@@ -1123,18 +1301,46 @@ async function aiCompose(env, { cipai, prompt }) {
         const arr = parseAiLines(text, cipai.lines.length)
         if (!arr) {
           last = '模型输出的句数或格式不符'
+          /* 第二轮还连 JSON 都给不对，说明这家不适合这活，直接换下一家 */
+          break
+        }
+        const detail = judgeAiDetail(cipai, arr)
+        if (!detail.length) {
+          return { ok: true, lines: arr, model, provider: p.id, providerLabel: p.label }
+        }
+        draft = { arr, detail, model }
+        last = detail.slice(0, 4).map((d) => d.msg).join('；')
+        if (round === 0 && detail.some((d) => d.i >= 0)) {
+          messages = [
+            ...baseMessages,
+            { role: 'assistant', content: JSON.stringify({ lines: arr }) },
+            { role: 'user', content: buildFixPrompt(cipai, arr, detail) }
+          ]
           continue
         }
-        const bad = judgeAiLines(cipai, arr)
-        if (bad.length) {
-          last = bad.slice(0, 4).join('；')
-          continue
-        }
-        return { ok: true, lines: arr, model, provider: p.id, providerLabel: p.label }
       } catch (e) {
         last = e?.message || String(e)
         if (!e?.retryable) break
-        await new Promise((r) => setTimeout(r, 1200))
+        await new Promise((r) => setTimeout(r, 900))
+      }
+    }
+
+    /* 这一家救不回来。若「坏句」只占少数（不过半），交给调用方逐句兜底 ——
+     * 保留大部分 AI 的表达，只补那几句，比整首换库存好得多。 */
+    if (draft) {
+      const badIdx = [...new Set(draft.detail.filter((d) => d.i >= 0).map((d) => d.i))]
+      const fixable = draft.detail.every((d) => d.i >= 0)
+      if (fixable && badIdx.length > 0 && badIdx.length <= Math.floor(cipai.lines.length / 2)) {
+        return {
+          ok: true,
+          partial: true,
+          lines: draft.arr,
+          badIndexes: badIdx,
+          detail: draft.detail,
+          model: draft.model,
+          provider: p.id,
+          providerLabel: p.label
+        }
       }
     }
     errors.push(`${p.label}：${last || '失败'}`)
@@ -1325,6 +1531,29 @@ async function route(path, method, ctx) {
     return ok(c)
   }
 
+  /* ── 公共：润色意境（填词的第一步，可以单独调）─────────────────
+   * 单独拆出来，是为了让用户能「先看它怎么理解我的话，改完再填」——
+   * 这一步看得见，才谈得上「符合心意」。不落库、不计数，纯文本转换。 */
+  if (path === '/theme' && method === 'POST') {
+    if (!(await rateLimit(env, `theme:${clientKey(request)}`, 30, 60))) {
+      return fail(429, '润色请求过于频繁，请稍候')
+    }
+    const body = await readJson(request)
+    const raw = String(body.prompt || '').slice(0, 500).trim()
+    if (raw.length < 4) return fail(400, '请先写下你的意境（至少几个字）')
+    if (!hasAiUpstream(env)) return fail(503, '未配置 AI 上游，暂时无法润色')
+    const r = await enrichTheme(env, raw, { timeoutMs: Math.max(4000, Math.min(12000, aiTimeoutMs(env))) })
+    if (!r.ok) return fail(502, `润色未成功：${r.reason}`)
+    return ok({
+      theme: r.theme,
+      imagery: r.imagery,
+      mood: r.mood,
+      provider: r.provider,
+      providerLabel: r.providerLabel,
+      model: r.model
+    })
+  }
+
   // ── 公共：填词生成 ───────────────────────────────────────
   if (path === '/generate' && method === 'POST') {
     if (!(await rateLimit(env, `gen:${clientKey(request)}`, 30, 60))) {
@@ -1342,14 +1571,62 @@ async function route(path, method, ctx) {
     const prompt = String(body.prompt || '').slice(0, 500)
     if (prompt.trim().length < 4) return fail(400, '请先写下你的意境（至少几个字）')
 
+    /* ── 第一步：润色意境 ──────────────────────────────────────
+     * 用户的原话常常只有「想你」几个字，信息量太少，模型只能自己编一个故事，
+     * 于是「生成的词与心中所想不搭」。先把它补成具体情景再填，才对得上号。
+     * 前端也可以先调 /api/theme 让用户看着改，改完把 theme 传回来（那时就不再润色）。 */
+    const budget = aiBudgetMs(env)
+    const deadline = Date.now() + budget
+    let theme = null
+    let themeNote = ''
+    const themeSource = String(body.themeSource || '').slice(0, 8)
+    const givenTheme = String(body.theme || '').trim().slice(0, 400)
+    if (givenTheme) {
+      theme = {
+        theme: givenTheme,
+        imagery: Array.isArray(body.imagery) ? body.imagery.slice(0, 6).map((x) => String(x).slice(0, 6)) : [],
+        mood: String(body.mood || '').slice(0, 12)
+      }
+    } else if (hasAiUpstream(env) && body.enrich !== false) {
+      /* 润色只占预算的一小段（≤8s）：剩下的要留给填词本身。
+       * 润色失败不算故障 —— 拿不到稿子就照原话填，总比整首做不了强。 */
+      const en = await enrichTheme(env, prompt, {
+        timeoutMs: Math.min(8000, Math.max(3000, Math.floor(budget / 3))),
+        deadline
+      })
+      if (en.ok) theme = en
+      else themeNote = `意境润色未成功（${en.reason}），这次按原话直接填`
+    }
+
     let poem = null
     let engineNote = ''
+    let lineSources = null
     if (hasAiUpstream(env)) {
-      const ai = await aiCompose(env, { cipai, prompt })
+      const ai = await aiCompose(env, { cipai, prompt, theme, deadline })
       if (ai.ok) {
-        poem = wrapAiPoem(cipai, prompt, ai.lines, ai.model)
+        let lines = ai.lines
+        if (ai.partial && ai.badIndexes?.length) {
+          /* 只有个别句子不合谱：只补那几句，其余保留 AI 的。
+           * 整首换成库存等于把用户描述的那个意境整首丢掉 —— 那是最不该的兜底。 */
+          const patched = patchLinesWithEngine({
+            cipai,
+            prompt: theme?.theme || prompt,
+            lines,
+            badIndexes: ai.badIndexes,
+            seed: body.seed
+          })
+          lines = patched.lines
+          lineSources = patched.sources
+          const still = judgeAiLines(cipai, lines)
+          if (still.length) {
+            lines = null
+            lineSources = null
+            engineNote = `AI 那一稿有 ${still.length} 处补不回来（${still.slice(0, 2).join('；')}），已改用本地格律引擎`
+          }
+        }
+        if (lines) poem = wrapAiPoem(cipai, prompt, lines, ai.model)
       } else {
-        engineNote = `AI 通道未使用（${ai.reason}），已改用本地格律引擎`
+        engineNote = `AI 通道未能完成（${ai.reason}），已改用本地格律引擎`
       }
     } else {
       engineNote = '未配置 AI 密钥，当前由本地格律引擎生成'
@@ -1360,6 +1637,18 @@ async function route(path, method, ctx) {
       poem = compose({ cipaiId: body.cipaiId, prompt, seed, buId: buIdOf(body.buId) })
     }
     poem.engineNote = engineNote
+    /* 把「我这样理解你的意境」和「哪几句是引擎补的」如实交回前端 ——
+     * 不告诉用户就等于让他以为整首都是按他的描述写的。 */
+    poem.theme = theme?.theme || ''
+    poem.imagery = theme?.imagery || []
+    poem.themeMood = theme?.mood || ''
+    poem.themeSource = givenTheme ? themeSource || 'user' : theme ? 'ai' : ''
+    if (themeNote) poem.themeNote = themeNote
+    if (lineSources && lineSources.includes('engine')) {
+      poem.lineSources = lineSources
+      const idx = lineSources.map((s, i) => (s === 'engine' ? i + 1 : 0)).filter(Boolean)
+      poem.fixNote = `第 ${idx.join('、')} 句由本地格律引擎兜底（AI 那几句不合谱），其余为 AI 原句`
+    }
 
     // 落库 + 计数
     let poemId = null
@@ -2937,3 +3226,7 @@ export { isGeneratable, getCipai, CIPAI }
 export { buildAiPrompt, callUpstream, parseAiLines, judgeAiLines }
 // 多上游清单：体检脚本、/api/ai-status、测试都从这里取，保证「测的=跑的」
 export { AI_PROVIDERS, resolveProviders, hasAiUpstream, aiBudgetMs, aiTimeoutMs }
+// 两步生成：润色意境（/api/theme）与「只补坏句」的兜底，测试也要能直接调
+export { buildThemePrompt, parseTheme, enrichTheme, judgeAiDetail, patchLinesWithEngine }
+// aiCompose 平时是内部函数；导出只为回归测试能直接验「诊断重写 / 逐句兜底」的分支
+export { aiCompose }
