@@ -468,8 +468,11 @@ const MIGRATION_COLUMNS = [
 
 const DEFAULT_CATEGORIES = [
   ['填词教程', 'tutorial', '格律基础、韵书入门与填词方法', 10],
-  ['词作赏析', 'appreciation', '历代名篇的读法与技法拆解', 9],
-  ['词牌考据', 'cipai', '词牌的来历、别名与格律流变', 8],
+  ['词人轶事', 'anecdote', '词坛掌故与词人故事', 9],
+  ['名作赏析', 'appreciation', '历代名篇的读法与技法拆解', 8],
+  ['创作心得', 'essays', '写作方法与创作经验谈', 7],
+  ['格律知识', 'rules', '平仄、押韵与入声等格律常识', 6],
+  ['词牌考据', 'cipai', '词牌的来历、别名与格律流变', 5],
   ['工坊日志', 'journal', '倚声工坊的更新与随想', 1]
 ]
 
@@ -503,15 +506,14 @@ async function ensureSchema(env) {
     }
   } catch {}
   // 分类种子（后台「N 篇」统计需要一张清单表）
+  // 始终补插缺失的默认分类：老库缺表项时也能自动对齐，
+  // 保证后台分类筛选与前台文章分类一致
   try {
-    const c = await db.prepare(`SELECT COUNT(*) AS n FROM categories`).first()
-    if (!c || !c.n) {
-      const stmts = DEFAULT_CATEGORIES.map(([name, slug, desc, order]) =>
-        db.prepare(`INSERT OR IGNORE INTO categories (name, slug, description, sort_order) VALUES (?, ?, ?, ?)`).bind(name, slug, desc, order)
-      )
-      if (db.batch) await db.batch(stmts)
-      else for (const s of stmts) await s.run()
-    }
+    const stmts = DEFAULT_CATEGORIES.map(([name, slug, desc, order]) =>
+      db.prepare(`INSERT OR IGNORE INTO categories (name, slug, description, sort_order) VALUES (?, ?, ?, ?)`).bind(name, slug, desc, order)
+    )
+    if (db.batch) await db.batch(stmts)
+    else for (const s of stmts) await s.run()
   } catch {}
   schemaReady.add(db)
 }
