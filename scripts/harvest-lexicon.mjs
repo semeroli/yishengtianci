@@ -30,6 +30,7 @@
  */
 
 import fs from 'node:fs'
+import { pinyin } from 'pinyin-pro'
 import path from 'node:path'
 import { ALL_CIPAI } from '../shared/cipai.js'
 import { RHYME_BU, lookupChar, BU_BY_ID } from '../shared/rhyme.js'
@@ -119,17 +120,37 @@ function clausesOf(body) {
 
 const STOPCHARS = new Set([...('之乎者也了的无在是一不人我你他她谁莫未更休且但怎如似处中里上下 来去有把被而于其后也焉哉兮些')])
 
-function extractCandidates(clauses) {
+// 词块 → 使用过它的作者集合（auto 模式用：至少 3 位不同作者才算通用语汇）
+const AUTHOR_BY_BLOCK = new Map()
+function authorsBy(w) {
+  if (!AUTHOR_BY_BLOCK.has(w)) AUTHOR_BY_BLOCK.set(w, new Set())
+  return AUTHOR_BY_BLOCK.get(w)
+}
+
+function extractCandidates(clauses, authors) {
   const freq2 = new Map()
   const freq3 = new Map()
-  const ctxOf = new Map() // 词块 → 首个出现的句读（用于打标签）
+  const ctxOf = new Map() // 词块 → 若干出现句读（用于打标签，取到标签为止）
+  const CTX_CAP = 8
   const bump = (map, w, ctx) => {
     map.set(w, (map.get(w) || 0) + 1)
-    if (!ctxOf.has(w)) ctxOf.set(w, ctx)
+    if (!ctxOf.has(w)) ctxOf.set(w, [])
+    const list = ctxOf.get(w)
+    if (list.length < CTX_CAP && !list.includes(ctx)) list.push(ctx)
   }
-  for (const cl of clauses) {
-    for (let i = 0; i + 2 <= cl.length; i++) bump(freq2, cl.slice(i, i + 2), cl)
-    for (let i = 0; i + 3 <= cl.length; i++) bump(freq3, cl.slice(i, i + 3), cl)
+  for (let k = 0; k < clauses.length; k++) {
+    const cl = clauses[k]
+    const au = authors ? authors[k] : ''
+    for (let i = 0; i + 2 <= cl.length; i++) {
+      const w = cl.slice(i, i + 2)
+      bump(freq2, w, cl)
+      if (au) authorsBy(w).add(au)
+    }
+    for (let i = 0; i + 3 <= cl.length; i++) {
+      const w = cl.slice(i, i + 3)
+      bump(freq3, w, cl)
+      if (au) authorsBy(w).add(au)
+    }
   }
   // 过滤：含虚词字、含非常用结构
   const ok = (w) => ![...w].some((ch) => STOPCHARS.has(ch))
@@ -161,6 +182,46 @@ function annotateBlock(w, extraTones) {
   })
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   --auto 全自动模式的平仄三层判定
+   ─────────────────────────────────────────────────────────────
+   优先级从高到低（谁可信听谁的）：
+   ① 《词林正韵》19 部字表：字在某平声部 → ○，在某仄声部 → ●，
+      同时出现在平仄两部 → ◐（两读字，弃权）；
+   ② 现有词库/韵尾库沉淀的 TONE_DICT（非◐时）；
+   ③ 拼音库 + 入声字表：入声字一律判仄（不信任普通话声调），
+      其余按普通话 1/2 声→○、3/4 声→●。
+   三层都判不动的字仍为◐，auto 模式下该候选直接丢弃，不进词库。
+   ═══════════════════════════════════════════════════════════════ */
+
+// 常见入声字表（平水韵入声十七部常用字精选，全部判仄）
+const RU_SHENG = new Set([
+  ...'一七八不发出入白百柏剥拨迫泊薄笔必璧碧别鳖撇瞥匹僻辟霹雳力立笠粒栗律率绿鹿六陆录禄缕屡属竹烛逐粥轴妯筑祝足族卒簇叔俗速宿肃缩读独毒犊牍渎禄谷哭斛斛屋沃曲局菊橘觉决绝爵嚼角脚括阔活泼摸末沫莫膜寞漠墨默北得德特勒刻克黑塞涩瑟瑟色啬穑侧测策册责泽宅择翟窄摘宅只织职汁执直值植殖侄质掷蛰哲折辙辄褶褶涩湿十什拾石时实识食蚀失室疾嫉集及极急级吉即鲫脊积迹席袭媳习夕锡析晰昔惜腊蜡猎烈裂列冽灭篾蔑蝶迭叠跌舌蛇设涉摄叶页业烨月越粤悦阅乐药钥约跃岳疟虐略掠郭廓霍壑鹤壑渴喝葛割蛤鸽合盒盍阖瞌磕瞎辖峡侠狭匣狎黠洽恰呷祫匣协胁挟狭侠泱戌侐恤血穴雪血绝传导托脱拓橐洛落烙络酪骆磊磊砾历沥枥雳沥昉访佛拂弗物勿屈倔掘崛厥蕨獗橛噎谒遏谒曷褐喝渴竭羯碣歇蝎薛噎悦阅说'.split('')
+])
+const RU_SHENG_NOTE = '入声字表判仄'
+
+/** 三层平仄判定：返回 '○' | '●' | '◐'（无法判定） */
+function toneDeep(ch, extraTones) {
+  // ① 韵书字表（可信度最高，含入声五部——入声字在这里直接判仄）
+  const t0 = toneOfChar(ch)
+  if (t0 !== '◐') return t0
+  // ② 补充字典
+  const t1 = extraTones.get(ch)
+  if (t1) return t1
+  // ③a 入声字表
+  if (RU_SHENG.has(ch)) return '●'
+  // ③b 拼音
+  try {
+    const num = pinyin(ch, { toneType: 'num', type: 'array' })[0]
+    if (num) {
+      const tone = Number(num[num.length - 1])
+      if (tone <= 2) return '○'
+      if (tone >= 3) return '●'
+    }
+  } catch { /* 拼音库不可用时降级 */ }
+  return '◐'
+}
+
 // ────────────────────────────────────────── ④ 韵部归档
 
 /** 候选末字若落在某韵部且声调相符 → 返回该部 id，否则 null */
@@ -180,28 +241,39 @@ function tailBuOf(w, tones) {
 
 const KW_KEYS = Object.keys(KEYWORD_MAP).sort((a, b) => b.length - a.length)
 
-function suggestTags(w, ctx) {
-  const hit = new Set()
-  const hay = w + '|' + ctx
-  for (const k of KW_KEYS) {
-    if (hay.includes(k)) for (const t of KEYWORD_MAP[k]) hit.add(t)
-    if (hit.size >= 3) break
+function suggestTags(w, ctxList) {
+  // 逐个上下文尝试：命中即用（首个上下文未必带意境词）
+  for (const ctx of ctxList) {
+    const hit = new Set()
+    const hay = w + '|' + ctx
+    for (const k of KW_KEYS) {
+      if (hay.includes(k)) for (const t of KEYWORD_MAP[k]) hit.add(t)
+      if (hit.size >= 3) break
+    }
+    if (hit.size) return [...hit].slice(0, 2)
   }
-  return hit.size ? [...hit].slice(0, 2) : []
+  return []
 }
 
 // ────────────────────────────────────────── 主流程：mine
 
-function mine(corpusPaths, minFreq) {
+function mine(corpusPaths, minFreq, autoMode) {
   const works = corpusPaths.length ? loadWorks(corpusPaths) : DEMO.map((d) => ({ cipai: CIPAI_INDEX.get(String(d.rhythmic).split(/[·\s]/)[0]) || '未识别', author: d.author, body: d.paragraphs.join('') }))
   if (!works.length) {
     console.error('✗ 没有识别到任何作品：请检查语料格式（JSON 数组或「词牌名 正文」逐行文本）')
     process.exit(1)
   }
-  const clauses = works.flatMap((w) => clausesOf(w.body))
-  console.log(`识别作品 ${works.length} 首，有效句读 ${clauses.length} 条`)
+  const clauses = []
+  const clauseAuthors = []
+  for (const w of works) {
+    for (const cl of clausesOf(w.body)) {
+      clauses.push(cl)
+      clauseAuthors.push(w.author)
+    }
+  }
+  console.log(`识别作品 ${works.length} 首，有效句读 ${clauses.length} 条${autoMode ? '（auto 模式）' : ''}`)
 
-  const { two, three, ctxOf } = extractCandidates(clauses)
+  const { two, three, ctxOf } = extractCandidates(clauses, clauseAuthors)
   const existWords = new Set(ALL_PHRASES.map((p) => p.w))
   const extraTones = loadToneMap()
 
@@ -222,13 +294,21 @@ function mine(corpusPaths, minFreq) {
   let unknown = 0
   for (const [w, f] of [...kept2, ...keep3]) {
     if (existWords.has(w)) continue // 与现有词库去重
-    const tones = annotateBlock(w, extraTones)
-    if (tones.includes('◐')) { unknown++; continue } // 读音不明的先不给进审核表
+    // auto 模式用三层判定，平仄必须全部可判定；留余量给人工模式
+    const tones = autoMode
+      ? [...w].map((ch) => toneDeep(ch, extraTones))
+      : annotateBlock(w, extraTones)
+    if (tones.includes('◐')) { unknown++; continue }
     const tstr = tones.join('')
-    const ctx = ctxOf.get(w) || ''
-    const tags = suggestTags(w, ctx)
+    const ctxList = ctxOf.get(w) || []
+    const tags = suggestTags(w, ctxList)
     const bu = tailBuOf(w, tones)
-    rows.push({ w, len: w.length, tones: tstr, freq: f, ctx, tags, bu })
+    // auto 模式质量门槛：≥3 位不同作者用过、标签必顿命中（无标签的块引擎也选不中）
+    if (autoMode) {
+      if (authorsBy(w).size < 3) continue
+      if (!tags.length) continue
+    }
+    rows.push({ w, len: w.length, tones: tstr, freq: f, tags, bu })
   }
 
   rows.sort((a, b) => b.freq - a.freq)
@@ -240,9 +320,19 @@ function mine(corpusPaths, minFreq) {
   let tails = 0
   for (const r of rows) { byLen[r.len - 2]++; if (r.bu) tails++ }
   console.log(`候选词块 ${rows.length} 条（二字 ${byLen[0]} / 三字 ${byLen[1]}），其中韵脚尾块 ${tails} 条`)
-  console.log(`因读音未收录而暂扣 ${unknown} 条——需要时把它们加入 scripts/harvest-tone-map.json 后重跑`)
-  console.log(`\n下一步：人工编辑 ${path.relative(ROOT, REVIEW_FILE)}，在「保留」列填「是」（标签可改），然后运行：`)
-  console.log(`  node scripts/harvest-lexicon.mjs --apply`)
+  console.log(`因读音无法判定而丢弃 ${unknown} 条`)
+  if (autoMode) {
+    // 直接并入：审核表仅作留档
+    const minAuthors = 3
+    const approved = rows.map((r) => ({ w: r.w, tones: r.tones, freq: r.freq, tags: r.tags, bu: r.bu ? BU_BY_ID[r.bu].short : '' }))
+    mergeApproved(approved)
+    console.log(`\nauto 模式：已直接并入 ${rows.length} 条（门槛：频次≥${minFreq}、≥${minAuthors} 位作者、标签命中、平仄全判）`)
+    console.log(`审核表已留档 ${path.relative(ROOT, REVIEW_FILE)}（无需填写），验证：npm run test:engine`)
+  } else {
+    console.log(`因读音未收录而暂扣 ${unknown} 条——需要时把它们加入 scripts/harvest-tone-map.json 后重跑`)
+    console.log(`\n下一步：人工编辑 ${path.relative(ROOT, REVIEW_FILE)}，在「保留」列填「是」（标签可改），然后运行：`)
+    console.log(`  node scripts/harvest-lexicon.mjs --apply`)
+  }
 }
 
 // ────────────────────────────────────────── ⑥ 审核表与并入
@@ -291,6 +381,56 @@ function parseReview() {
     approved.push({ w, tones, freq: Number(freq) || 0, tags, bu: buCell || '' })
   }
   return approved
+}
+
+/** 直接并入（auto 模式）：与 apply() 共用落盘逻辑 */
+function mergeApproved(approved) {
+  const prev = fs.existsSync(DATA_FILE) ? fs.readFileSync(DATA_FILE, 'utf-8') : ''
+  const prevWords = new Set([...prev.matchAll(/'([\u4e00-\u9fa5]{2,3})'/g)].map((m) => m[1]))
+  const fresh = approved.filter((r) => !prevWords.has(r.w))
+  const phrases = fresh.map((r) => ({ w: r.w, t: r.tones, tags: r.tags, tier: r.w.length }))
+  const tails = {}
+  for (const r of fresh) {
+    if (!r.bu) continue
+    const buId = Object.values(BU_BY_ID).find((b) => b.short === r.bu)?.id
+    if (!buId) continue
+    ;(tails[buId] ||= {})[r.w.length] ||= []
+    tails[buId][r.w.length].push([r.w, r.tones, ...r.tags])
+  }
+  // 与既有 harvest 数据合并（保留历史，不覆盖）
+  let oldPhrases = []
+  let oldTails = {}
+  if (prev) {
+    try {
+      oldPhrases = JSON.parse(prev.match(/HARVEST_PHRASES = (\[[\s\S]*?\n\])/)[1] || '[]')
+      oldTails = JSON.parse(prev.match(/HARVEST_TAILS = (\{[\s\S]*?\n\})/)[1] || '{}')
+    } catch { /* 首次生成 */ }
+  }
+  const allPhrases = [...oldPhrases, ...phrases]
+  const allTails = { ...oldTails }
+  for (const [buId, byLen] of Object.entries(tails)) {
+    allTails[buId] = allTails[buId] || {}
+    for (const [len, list] of Object.entries(byLen)) {
+      allTails[buId][len] = [...(allTails[buId][len] || []), ...list]
+    }
+  }
+  const content = `/**
+ * 语料挖掘并入数据（由 scripts/harvest-lexicon.mjs 自动生成）
+ * ─────────────────────────────────────────────────────────────
+ * 本文件是「古人词作语料 → 词库」流水线的落点：
+ *   HARVEST_PHRASES 并入 lexicon.js 的 ALL_PHRASES；
+ *   HARVEST_TAILS   并入 rhyme.js 的 RHYME_TAILS（会被规范化流程校验）。
+ * 全部条目均经过自动质量门槛或人工审核。
+ * 更新本文件请走流水线，不要手改。
+ */
+
+export const HARVEST_PHRASES = ${JSON.stringify(allPhrases, null, 2)}
+
+export const HARVEST_TAILS = ${JSON.stringify(allTails, null, 2)}
+`
+  fs.writeFileSync(DATA_FILE, content)
+  const tailCount = Object.values(allTails).reduce((n, g) => n + Object.values(g).reduce((m, l) => m + l.length, 0), 0)
+  console.log(`✓ harvest-data.js：词块共 ${allPhrases.length} 条（本次新增 ${phrases.length}），韵脚尾块共 ${tailCount} 条`)
 }
 
 function apply() {
@@ -357,5 +497,5 @@ if (flag('--apply')) {
     }
   }
   const minFreq = Number(val('--min-freq')) || 3
-  mine(corpora, minFreq)
+  mine(corpora, minFreq, flag('--auto'))
 }
