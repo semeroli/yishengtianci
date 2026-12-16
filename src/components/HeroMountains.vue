@@ -117,6 +117,32 @@ const props = defineProps({
 }
 
 /* ② 雾带：两层纸色柔焦，反向漂移出「云在走」的感觉 */
+/* 暗色主题：米白画卷直接放在暗页上会割裂。
+   反相成「夜山」：纸底变墨夜、山痕变淡雪色，再压透明度溶进夜色。
+   混合模式同步改回 normal（multiply 在暗底下会变成一整块亮斑）。 */
+[data-theme='dark'] .hero-painting {
+  mix-blend-mode: normal;
+  filter: invert(0.94) brightness(0.72) contrast(0.9);
+  opacity: 0.5;
+}
+/* 暗色下雾带改用墨色云在亮山痕前流动 */
+[data-theme='dark'] .hero-mist {
+  filter: blur(18px);
+  opacity: 0.35;
+}
+[data-theme='dark'] .hero-mist-a,
+[data-theme='dark'] .hero-mist-b {
+  background: radial-gradient(58% 100% at 30% 60%, rgba(0, 0, 0, 0.55) 0%, transparent 70%);
+}
+[data-theme='dark'] .hero-mist-b {
+  background: radial-gradient(52% 100% at 74% 55%, rgba(0, 0, 0, 0.55) 0%, transparent 68%);
+}
+[data-theme='dark'] .boat path,
+[data-theme='dark'] .boat circle {
+  /* 暗色下小舟仍用 --ink 令牌（自动变浅色），此处只提一点存在感 */
+  opacity: calc(0.85 * 0.9);
+}
+
 .hero-mist {
   position: absolute;
   left: -20%;
