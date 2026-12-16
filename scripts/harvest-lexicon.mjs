@@ -348,7 +348,14 @@ export const HARVEST_TAILS = ${JSON.stringify(tails, null, 2)}
 if (flag('--apply')) {
   apply()
 } else {
-  const corpora = val('--corpus') ? [val('--corpus')] : []
+  // --corpus 可重复传：--corpus a.json --corpus b.json（避免逐个跑时 review.md 被覆盖）
+  const corpora = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--corpus' && args[i + 1] && !args[i + 1].startsWith('--')) {
+      corpora.push(args[i + 1])
+      i++
+    }
+  }
   const minFreq = Number(val('--min-freq')) || 3
   mine(corpora, minFreq)
 }
