@@ -1084,6 +1084,10 @@ function judgeAiDetail(cipai, arr) {
       return
     }
     if (!groupChars.has(key)) groupChars.set(key, new Set())
+    // 重韵：同一韵组内韵脚字不得重复——出现一对就点名后来那句（可定位修复）
+    if (groupChars.get(key).has(last)) {
+      push(i, `第${i + 1}句韵脚「${last}」与本组其它韵脚重复（重韵）`)
+    }
     groupChars.get(key).add(last)
     if (!charsOf(bu).includes(last)) push(i, `第${i + 1}句韵脚「${last}」出韵`)
   })
