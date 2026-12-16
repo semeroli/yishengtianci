@@ -1,3 +1,4 @@
+import { HARVEST_TAILS } from './harvest-data.js'
 /**
  * 词林正韵（简化常用字表）+ 韵脚词尾库
  * ─────────────────────────────────────────────────────────────
@@ -919,6 +920,14 @@ export const RHYME_TAILS = {
       ['西楼月', '○○●', '月', '怀人'],
       ['关山月', '○○●', '月', '边塞']
     ]
+  }
+}
+// 语料挖掘并入的韵脚尾块（经人工审核，见 scripts/harvest-lexicon.mjs）。
+// 在规范化校验之前合并，让 audit 逻辑同样体检这批数据。
+for (const [buId, byLen] of Object.entries(HARVEST_TAILS)) {
+  if (!RHYME_TAILS[buId]) RHYME_TAILS[buId] = {}
+  for (const [len, list] of Object.entries(byLen)) {
+    RHYME_TAILS[buId][len] = [...(RHYME_TAILS[buId][len] || []), ...list]
   }
 }
 

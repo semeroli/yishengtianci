@@ -1,3 +1,4 @@
+import { HARVEST_PHRASES } from './harvest-data.js'
 /**
  * 意象词库
  * ─────────────────────────────────────────────────────────────
@@ -753,7 +754,9 @@ export const LEADS = [
 export const ALL_PHRASES = [
   ...TWO.map((p) => ({ w: p[0], t: p[1], tags: p.slice(2), tier: 2, lead: false })),
   ...THREE.map((p) => ({ w: p[0], t: p[1], tags: p.slice(2), tier: 3, lead: false })),
-  ...LEADS.map((p) => ({ w: p[0], t: p[1], tags: p.slice(2), tier: 2, lead: true }))
+  ...LEADS.map((p) => ({ w: p[0], t: p[1], tags: p.slice(2), tier: 2, lead: true })),
+  // 语料挖掘并入的条目（经人工审核，见 scripts/harvest-lexicon.mjs）
+  ...HARVEST_PHRASES.map((p) => ({ w: p.w, t: p.t, tags: p.tags, tier: p.tier, lead: false }))
 ]
 
 /** 按字数分桶 */
