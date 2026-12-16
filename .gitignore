@@ -52,3 +52,4 @@ schema/*.local.sql
 /_*.html
 /_*.log
 /_*.json
+ci.song.*.json
