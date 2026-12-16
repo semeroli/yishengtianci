@@ -34,18 +34,33 @@ const props = defineProps({
       <div class="hero-mist hero-mist-a"></div>
       <div class="hero-mist hero-mist-b"></div>
 
-      <!-- ③ 孤舟渔翁：一笔船身，两笔人形，一竿一笠 -->
+      <!-- ③ 渔舟：弧形船体 + 竹篙卷篷 + 披蓑渔翁撑长篙 -->
       <svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice" class="hero-boat-layer">
         <g class="boat">
+          <!-- 船体：弯月形一笔，首尾微翘 -->
           <path
-            d="M556 288 C566 296 596 296 606 288 L600 284 L562 284 Z"
+            d="M548 289 C562 299 618 300 646 287 C630 292 566 293 552 288 Z"
             fill="var(--ink-2)"
             opacity="0.85"
           />
-          <path d="M574 284 l4 -7 l9 0 l4 7 z" fill="var(--ink)" opacity="0.8" />
-          <path d="M581 277 l0 7" stroke="var(--ink)" stroke-width="1.4" opacity="0.8" />
-          <path d="M582 276 L600 258" stroke="var(--ink)" stroke-width="0.9" opacity="0.65" />
-          <path d="M552 292 C566 296 598 296 610 292" stroke="var(--ink-3)" stroke-width="0.7" fill="none" opacity="0.5" />
+          <!-- 船首上翘一笔 -->
+          <path d="M644 288 Q651 282 650 275" stroke="var(--ink)" stroke-width="1.3" fill="none" opacity="0.8" stroke-linecap="round" />
+          <!-- 船尾搭一支棹 -->
+          <path d="M551 288 L543 271" stroke="var(--ink)" stroke-width="1.1" opacity="0.6" stroke-linecap="round" />
+          <!-- 竹篙卷篷：拱形一道，三笔篾条 -->
+          <path d="M560 288 Q577 263 597 285" stroke="var(--ink)" stroke-width="1.8" fill="none" opacity="0.85" stroke-linecap="round" />
+          <path d="M566 288 L573 272" stroke="var(--ink-2)" stroke-width="0.7" opacity="0.55" />
+          <path d="M575 287 L580 268" stroke="var(--ink-2)" stroke-width="0.7" opacity="0.55" />
+          <path d="M584 287 L588 270" stroke="var(--ink-2)" stroke-width="0.7" opacity="0.55" />
+          <!-- 渔翁：船首坐姿，斗笠压得低，前倾撑篙 -->
+          <path d="M613 289 Q614 279 621 277" stroke="var(--ink)" stroke-width="1.6" fill="none" opacity="0.85" stroke-linecap="round" />
+          <circle cx="623" cy="273.5" r="2.4" fill="var(--ink)" opacity="0.85" />
+          <path d="M617 271.5 L623 265.5 L629 271.5 Z" fill="var(--ink)" opacity="0.8" />
+          <!-- 长篙斜入水中 -->
+          <path d="M622 277 L642 297" stroke="var(--ink)" stroke-width="1.1" opacity="0.7" stroke-linecap="round" />
+          <!-- 水痕：两道涟漪 -->
+          <path d="M538 295 Q585 301 660 293" stroke="var(--ink-3)" stroke-width="0.7" fill="none" opacity="0.5" />
+          <path d="M552 301 Q595 305 648 299" stroke="var(--ink-3)" stroke-width="0.6" fill="none" opacity="0.35" />
         </g>
       </svg>
     </div>
