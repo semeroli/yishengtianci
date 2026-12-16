@@ -1,9 +1,21 @@
 <script setup>
 /**
- * 顶部横幅：淡墨远山 + 孤舟渔翁
- * 极简线条山水，全部内联 SVG —— 不额外请求、主题切换自动跟随。
- * 支持 scrollY 传入做缓慢视差。
+ * 顶部横幅：写实水墨远山画卷 + 孤舟渔翁
+ * ─────────────────────────────────────────────────────────────
+ * 与旧版（纯 SVG 折线山形）的区别：山体换成 AI 生成的写实水墨横卷
+ * （src/assets/mountains-light.jpg，2016×864，90KB），动画仍在
+ * 前端做，不引入视频资源：
+ *
+ *   ① 画卷缓移 —— 60s 慢速平移 + 轻微缩放呼吸（Ken Burns），
+ *      配合 multiply 混合模式，画的米白底会溶进站内纸色；
+ *   ② 雾带流动 —— 两层模糊的纸色横带反向漂移，山谷间的雾「活」起来；
+ *   ③ 孤舟漂移 —— 保留旧版的 SVG 小舟与水纹，作为点景叠在画卷上。
+ *
+ * prefers-reduced-motion 下全部静止，只留静态画面。
+ * 支持 scrollY 传入做缓慢视差（与旧版一致）。
  */
+import paintingUrl from '../assets/mountains-light.jpg'
+
 const props = defineProps({
   height: { type: Number, default: 260 },
   parallax: { type: Number, default: 0 }
@@ -12,61 +24,27 @@ const props = defineProps({
 
 <template>
   <div class="hero" :style="{ '--hero-h': props.height + 'px' }" aria-hidden="true">
-    <div class="hero-inner parallax-slow" :style="{ transform: `translateY(${props.parallax}px)` }">
-      <svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice" class="hero-svg">
-        <defs>
-          <linearGradient id="mistFar" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--ink-3)" stop-opacity="0.30" />
-            <stop offset="100%" stop-color="var(--ink-3)" stop-opacity="0.02" />
-          </linearGradient>
-          <linearGradient id="mistMid" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--ink-2)" stop-opacity="0.38" />
-            <stop offset="100%" stop-color="var(--ink-2)" stop-opacity="0.03" />
-          </linearGradient>
-          <linearGradient id="mistNear" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--ink)" stop-opacity="0.42" />
-            <stop offset="100%" stop-color="var(--ink)" stop-opacity="0.04" />
-          </linearGradient>
-        </defs>
+    <div class="hero-inner" :style="{ transform: `translateY(${props.parallax}px)` }">
+      <!-- ① 写实水墨横卷：multiply 让画纸底色溶进站内纸色 -->
+      <div class="hero-painting-wrap">
+        <img :src="paintingUrl" alt="" class="hero-painting" draggable="false" />
+      </div>
 
-        <!-- 远山：三重淡墨，愈远愈轻 -->
-        <path
-          d="M0 214 L96 168 C124 150 148 150 172 166 L232 202 L286 172 C316 152 344 152 372 170 L430 206 L470 186 C500 170 528 170 556 188 L612 218 L666 190 C696 172 722 172 750 190 L806 220 L856 196 C886 178 912 178 940 196 L1000 224 L1060 200 C1090 184 1116 184 1144 202 L1200 226 L1200 320 L0 320 Z"
-          fill="url(#mistFar)"
-        />
-        <path
-          d="M0 246 L84 206 C112 190 138 190 164 208 L214 246 L268 214 C300 194 330 196 358 216 L412 254 L468 224 C498 206 524 208 550 228 L604 264 L664 230 C694 212 720 214 746 232 L800 266 L860 238 C892 220 918 222 944 240 L1000 272 L1058 244 C1088 226 1114 228 1140 246 L1200 278 L1200 320 L0 320 Z"
-          fill="url(#mistMid)"
-        />
-        <path
-          d="M0 280 L70 254 C100 242 126 244 152 258 L196 284 L252 258 C284 240 312 242 340 260 L392 292 L452 264 C482 246 508 248 534 266 L586 296 L648 268 C680 250 706 252 732 270 L786 298 L846 274 C878 258 904 260 930 278 L984 300 L1046 276 C1076 260 1102 262 1128 280 L1200 306 L1200 320 L0 320 Z"
-          fill="url(#mistNear)"
-        />
+      <!-- ② 雾带：纸色柔焦横带，反向慢漂 -->
+      <div class="hero-mist hero-mist-a"></div>
+      <div class="hero-mist hero-mist-b"></div>
 
-        <!-- 水波：极细横线，愈远愈疏 -->
-        <g stroke="var(--ink-3)" stroke-width="0.8" opacity="0.28" stroke-linecap="round">
-          <line x1="120" y1="292" x2="266" y2="292" />
-          <line x1="330" y1="298" x2="520" y2="298" />
-          <line x1="600" y1="290" x2="700" y2="290" />
-          <line x1="760" y1="300" x2="960" y2="300" />
-          <line x1="210" y1="306" x2="430" y2="306" />
-          <line x1="640" y1="310" x2="880" y2="310" />
-        </g>
-
-        <!-- 孤舟渔翁：一笔船身，两笔人形，一竿一笠 -->
+      <!-- ③ 孤舟渔翁：一笔船身，两笔人形，一竿一笠 -->
+      <svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice" class="hero-boat-layer">
         <g class="boat">
           <path
             d="M556 288 C566 296 596 296 606 288 L600 284 L562 284 Z"
             fill="var(--ink-2)"
             opacity="0.85"
           />
-          <!-- 蓑笠 -->
           <path d="M574 284 l4 -7 l9 0 l4 7 z" fill="var(--ink)" opacity="0.8" />
-          <!-- 身 -->
           <path d="M581 277 l0 7" stroke="var(--ink)" stroke-width="1.4" opacity="0.8" />
-          <!-- 钓竿 -->
           <path d="M582 276 L600 258" stroke="var(--ink)" stroke-width="0.9" opacity="0.65" />
-          <!-- 水痕 -->
           <path d="M552 292 C566 296 598 296 610 292" stroke="var(--ink-3)" stroke-width="0.7" fill="none" opacity="0.5" />
         </g>
       </svg>
@@ -94,20 +72,72 @@ const props = defineProps({
   width: 100%;
   height: 100%;
 }
-.hero-svg {
+
+/* ① 画卷：object-position 压住山体所在的下半部，慢速 Ken Burns */
+.hero-painting-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.hero-painting {
+  width: 118%;
+  height: 118%;
+  left: -9%;
+  top: -14%;
+  object-fit: cover;
+  object-position: center 72%;
+  display: block;
+  mix-blend-mode: multiply; /* 画的米白底 × 站内纸色 → 无缝融合 */
+  opacity: 0.9;
+  animation: scrollDrift 64s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes scrollDrift {
+  from {
+    transform: translate3d(-1.2%, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1.2%, -1%, 0) scale(1.035);
+  }
+}
+
+/* ② 雾带：两层纸色柔焦，反向漂移出「云在走」的感觉 */
+.hero-mist {
+  position: absolute;
+  left: -20%;
+  width: 140%;
+  height: 34%;
+  pointer-events: none;
+  filter: blur(18px);
+}
+.hero-mist-a {
+  bottom: 8%;
+  background: radial-gradient(58% 100% at 30% 60%, var(--paper) 0%, transparent 70%);
+  opacity: 0.75;
+  animation: mistA 38s ease-in-out infinite alternate;
+}
+.hero-mist-b {
+  bottom: 0;
+  height: 30%;
+  background: radial-gradient(52% 100% at 74% 55%, var(--paper) 0%, transparent 68%);
+  opacity: 0.6;
+  animation: mistB 46s ease-in-out infinite alternate;
+}
+@keyframes mistA {
+  from { transform: translateX(-6%); }
+  to { transform: translateX(9%); }
+}
+@keyframes mistB {
+  from { transform: translateX(7%); }
+  to { transform: translateX(-8%); }
+}
+
+/* ③ 孤舟层：覆盖整幅画卷底部，小舟继续漂 */
+.hero-boat-layer {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
-}
-.hero-fade {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  /* 按比例而不是写死 70px —— 移动端横幅压矮后，渐变也要跟着变短，
-     否则 70px 的渐隐会吃掉大半个山影。27% 在桌面端正好还是 70px。 */
-  height: 27%;
-  background: linear-gradient(to bottom, transparent, var(--paper) 92%);
 }
 .boat {
   animation: boatDrift 22s ease-in-out infinite alternate;
@@ -120,7 +150,22 @@ const props = defineProps({
     transform: translateX(26px);
   }
 }
+
+.hero-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* 按比例而不是写死 70px —— 移动端横幅压矮后，渐变也要跟着变短，
+     否则 70px 的渐隐会吃掉大半个山影。27% 在桌面端正好还是 70px。 */
+  height: 27%;
+  background: linear-gradient(to bottom, transparent, var(--paper) 92%);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .hero-painting,
+  .hero-mist-a,
+  .hero-mist-b,
   .boat {
     animation: none;
   }
