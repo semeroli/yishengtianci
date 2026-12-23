@@ -701,5 +701,6 @@ YS_API=https://yishengtianci.pages.dev npm run prerender
 
 > `public/_redirects` **做不到这件事**：它只按「路径」匹配，不看域名 ——
 > 写 `/ → https://ystianci.de5.net/` 会把规范域自己首页也跳一圈。
+5.
 
 
