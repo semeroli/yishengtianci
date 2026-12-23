@@ -361,7 +361,10 @@ npm run deploy        # = vite build && wrangler pages deploy dist
 **首屏登录 / 注册**：落地页首屏右侧是 `src/components/LandingAuthCard.vue`，走
 `/api/auth/register | login | me | logout`；前台账号存在 `members` 表（与后台 `users` 完全隔离，
 服务端对 `r='member'` 的令牌直接拒绝 `/admin/*`，首次请求自动建表，无需手工迁移）。
-令牌存 `localStorage.ys_member_token`；顶栏未登录显示「登录」，已登录显示用户名与退出。
+令牌存 `localStorage.ys_member_token`；顶栏不再单放「登录」按钮（首屏右侧就是登录卡片），
+未登录时顶栏只留「开始填词」，已登录显示用户名与退出。**`/studio` 只对已登录会员开放**：
+未登录直接访问（或点「开始填词」、导航「填词」、词牌卡片等任何 `/studio` 入口）都会被
+`router.beforeEach` 送回 `/#login`，滚动到登录卡片并提示先登录或注册；登录 / 注册成功后自动进入工作台。
 首屏底图 `src/assets/hero-ink.jpg` 的纸色已归一到 `--paper`，暗色主题反相为夜山。
 
 **挪地址时注意**：站内所有「去填词」的入口（`AppHeader` 导航、`AppFooter`、`NotFoundView`、
@@ -412,7 +415,7 @@ npm run deploy        # = vite build && wrangler pages deploy dist
 
 1. **打开首页 `/`** → 应看到**落地页**（大标题「写下意境，得一首合律的词」），不是白屏、不是 404。
    若看到的是填词工具，说明前端没重新部署（`dist` 是旧的）。
-2. **打开 `/studio`** → 应看到填词工作台。这一步专门验新旧地址没被弄丢。
+2. **打开 `/studio`** → 未登录时应被送回首页登录卡片（URL 带 `#login`）；注册 / 登录后再打开（或点「开始填词」）应看到填词工作台。这一步同时验新旧地址没被弄丢、登录守卫生效。
 3. **随手点进一个子页面再按 F5** → 例如 `/blog`、`/studio`、`/admin/login` 刷新后仍能正常显示。
    这一步专门验 `_redirects` 有没有生效。
 4. **后台登录** → 打开 `https://<你的域名>/admin/login`，

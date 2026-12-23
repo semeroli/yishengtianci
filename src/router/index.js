@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getToken } from '../api.js'
 import { useSession } from '../stores/session.js'
+import { useMember } from '../stores/member.js'
+import { toast } from '../stores/ui.js'
 
 const routes = [
   // ⚠️ 「/」从 2026-01 起是**落地页（官网首页）**，不再是填词工具本身。
@@ -18,6 +20,7 @@ const routes = [
     path: '/studio',
     name: 'workbench',
     component: () => import('../views/WorkbenchView.vue'),
+    // 需要前台会员登录：router.beforeEach 会把未登录访客送回首页的登录卡片
     meta: { title: '填词工作台' }
   },
   {
@@ -95,14 +98,27 @@ router.beforeEach(async (to) => {
   //    （/admin/login → /admin/login?redirect=/admin/login → …），
   //    结果是无限重定向、页面永久卡死、未登录时**根本打不开登录页**。
   if (to.name === 'admin-login') return true
-  if (!to.path.startsWith('/admin')) return true
-
-  if (!getToken()) {
-    return { name: 'admin-login', query: { redirect: to.fullPath } }
+  if (to.path.startsWith('/admin')) {
+    if (!getToken()) {
+      return { name: 'admin-login', query: { redirect: to.fullPath } }
+    }
+    const { verify } = useSession()
+    const good = await verify()
+    if (!good) return { name: 'admin-login', query: { redirect: to.fullPath } }
+    return true
   }
-  const { verify } = useSession()
-  const good = await verify()
-  if (!good) return { name: 'admin-login', query: { redirect: to.fullPath } }
+
+  // 填词工作台只对已注册 / 已登录的会员开放。
+  // 未登录（直接输地址、点顶栏「开始填词」、点词牌卡片、收藏夹 / 博客 / 404 里的旧链接）
+  // 一律送回首页的登录卡片（#login 会滚动到卡片并聚焦用户名），并提示先登录或注册。
+  // 已登录会员不受影响，直接进入 /studio；登录 / 注册成功后 LandingAuthCard 也会自动跳过去。
+  if (to.name === 'workbench') {
+    const { isLoggedIn } = useMember()
+    if (!isLoggedIn.value) {
+      toast('请先登录或注册，再进入填词工作台', 'info')
+      return { name: 'home', hash: '#login' }
+    }
+  }
   return true
 })
 

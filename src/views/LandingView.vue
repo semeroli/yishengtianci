@@ -208,8 +208,8 @@ onMounted(async () => {
         </div>
         <div class="lp-stat">
           <b class="tabnum">0</b>
-          <span>步注册</span>
-          <em>打开就能用</em>
+          <span>元费用</span>
+          <em>注册登录后即可填词</em>
         </div>
       </div>
     </section>
@@ -345,7 +345,7 @@ onMounted(async () => {
       <div class="lp-wrap">
         <header class="lp-sechead">
           <h2>现已整理格律的词牌</h2>
-          <p>点任意一个词牌，直接带着它进工作台开始填。格律谱整理好一个补一个，不凑数。</p>
+          <p>点任意一个词牌，登录后即可带着它进工作台开始填。格律谱整理好一个补一个，不凑数。</p>
         </header>
 
         <div class="lp-chips">
@@ -373,7 +373,7 @@ onMounted(async () => {
       <div class="lp-wrap lp-cta-inner">
         <span class="lp-seal-big" aria-hidden="true">倚声</span>
         <h2>格律的事交给它，<br />你只管把话说好看。</h2>
-        <p>不用注册，不用付费，打开就能写。</p>
+        <p>注册登录后即可开始，免费使用。</p>
         <RouterLink to="/studio" class="lp-btn lp-btn-primary lp-btn-lg">
           开始填词
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>

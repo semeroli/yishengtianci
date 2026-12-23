@@ -61,10 +61,12 @@ function go(to) {
   router.push(to)
 }
 
-/** 「登录」入口：在首页滚到登录卡片并聚焦用户名；其它页面回首页并定位 */
+/** 「登录 / 注册」入口（窄屏菜单用，桌面端由落地页首屏的登录卡片承担）：
+ *  在首页滚到登录卡片并聚焦用户名；其它页面回首页并定位 */
 function goLogin() {
   menuOpen.value = false
   if (route.path === '/') {
+    router.replace({ path: '/', hash: '#login' })
     document.getElementById('login')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     document.querySelector('#login input')?.focus({ preventScroll: true })
     return
@@ -131,8 +133,9 @@ async function doLogout() {
           <RouterLink to="/favorites" class="hdr-user" :title="'已登录：' + displayName">{{ displayName }}</RouterLink>
           <button class="hdr-text-btn" type="button" @click="doLogout">退出</button>
         </template>
-        <button v-else class="hdr-text-btn hdr-login" type="button" @click="goLogin">登录</button>
 
+        <!-- 未登录时右上角不再单放「登录」按钮：首屏右侧就是登录卡片，
+             这里的「开始填词」在未登录时会被路由守卫送回首页登录卡片 -->
         <RouterLink to="/studio" class="hdr-cta">开始填词</RouterLink>
 
         <button
@@ -295,7 +298,7 @@ async function doLogout() {
   background: color-mix(in srgb, var(--paper) 70%, transparent);
 }
 
-/* 登录 / 退出：纯文字，低干扰；主行动交给右侧朱砂药丸 */
+/* 退出：纯文字，低干扰；主行动交给右侧朱砂药丸 */
 .hdr-text-btn {
   padding: 6px 10px;
   border: 0;
@@ -430,9 +433,8 @@ async function doLogout() {
     color: var(--cinnabar);
   }
   .admin-entry,
-  .hdr-login,
   .hdr-user,
-  .hdr-text-btn:not(.hdr-login) {
+  .hdr-text-btn {
     display: none;
   }
   .burger {

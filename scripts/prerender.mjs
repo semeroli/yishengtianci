@@ -64,12 +64,18 @@ const DB_FILE = join('.data', 'yisheng.db')
  */
 const ROUTES = [
   { path: '/', file: 'index.html', label: '落地页', marker: '写意境', minText: 600 },
-  { path: '/studio', file: 'studio.html', label: '填词工作台', marker: '词牌', minText: 200 },
+  // /studio 需要前台会员登录才会渲染（路由守卫会把未登录访客送回 /#login），
+  // 构建机没有真账号 ⇒ 由下面的 auth:true + 假令牌 + 预览服务的 authUser 替身放行
+  { path: '/studio', file: 'studio.html', label: '填词工作台', marker: '词牌', minText: 200, auth: true },
   { path: '/blog', file: 'blog.html', label: '填词博客', marker: '填词博客', minText: 120 },
   { path: '/rhyme', file: 'rhyme.html', label: '韵书速查', marker: '韵', minText: 150 },
   { path: '/about', file: 'about.html', label: '关于', marker: '倚声', minText: 150 },
   { path: '/favorites', file: 'favorites.html', label: '我的词笺', marker: '词笺', minText: 80 }
 ]
+
+/** 预渲染专用的假会员：只用于让 /studio 通过路由守卫并渲染出正文，不是真实账号 */
+const PRERENDER_MEMBER = { id: 0, username: 'prerender', displayName: '词友' }
+const PRERENDER_MEMBER_TOKEN = '__prerender_member__'
 
 /** 404 页：随便造一个不存在的地址，让前端路由渲染出「未找到」那一页 */
 const NOT_FOUND_PROBE = '/__prerender_probe_404__'
@@ -216,7 +222,8 @@ async function main() {
     api: hasDb ? 'local' : 'stub',
     apiEnv,
     stubFirst: ['/api/posts', '/api/settings', '/api/favorites'],
-    proxyApi: liveApi
+    proxyApi: liveApi,
+    authUser: PRERENDER_MEMBER
   })
   console.log(
     `  接口来源   ${liveApi ? `线上 ${liveApi}（文章与设置取真数据）` : hasDb ? '本地数据库（词牌谱/韵书）＋ 空数据（文章/设置）' : '全部空数据替身'}`
@@ -359,6 +366,22 @@ async function render(port, origin, route) {
 
     // 每一页都从「干净状态」开始：别把上一页写进 localStorage 的东西带过来
     await tab.eval(`try{localStorage.clear()}catch(e){}`)
+
+    /* 需要登录态的页面（/studio）：先在预览域里写一枚预渲染专用令牌，
+     * /api/auth/me 由预览服务按 authUser 直接应答 —— 这样工作台能真的渲染出来，
+     * 而不是被路由守卫送回首页（那会让 studio.html 变成落地页，爬虫读不到工作台）。 */
+    if (route.auth) {
+      await tab.send('Page.navigate', { url: origin + '/api/settings' })
+      for (let i = 0; i < 60; i++) {
+        await sleep(100)
+        try {
+          if (await tab.eval(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`)) break
+        } catch {}
+      }
+      await tab.eval(
+        `(()=>{localStorage.clear();localStorage.setItem('ys_member_token',${JSON.stringify(PRERENDER_MEMBER_TOKEN)});localStorage.setItem('ys_member_user',${JSON.stringify(JSON.stringify(PRERENDER_MEMBER))})})()`
+      )
+    }
 
     const url = origin + route.path
     await tab.send('Page.navigate', { url })

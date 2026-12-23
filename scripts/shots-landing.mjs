@@ -45,6 +45,31 @@ if (!THEME_KEY) {
 mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/* ── 工作台需要登录 ─────────────────────────────────────────
+ * /studio 现在被路由守卫保护，未登录访客会被送回首页登录卡片。
+ * 所以截工作台之前先取一枚真实会员令牌：固定演示账号（本地库里只建一次），
+ * 已有就登录，没有就注册。只用于本地开发服务器。 */
+async function memberAuth() {
+  const username = 'shots_demo'
+  const password = 'shots_demo_pw_1'
+  const post = async (p, body) => {
+    const r = await fetch(BASE + p, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+    return r.json().catch(() => null)
+  }
+  let j = await post('/api/auth/login', { username, password }).catch(() => null)
+  if (!j || j.code !== 0) j = await post('/api/auth/register', { username, password, confirmPassword: password }).catch(() => null)
+  if (!j || j.code !== 0 || !j.data?.token) throw new Error('拿不到演示会员令牌（先确认 npm run dev 在跑）：' + JSON.stringify(j))
+  return j.data
+}
+const member = await memberAuth().catch((e) => {
+  console.error('✗ ' + (e?.message || e))
+  process.exit(2)
+})
+
 const chrome = spawn(CHROME, [
   '--headless=new',
   `--remote-debugging-port=${PORT}`,
@@ -152,7 +177,7 @@ const PAGES = [
   { path: '/', file: '02-landing-desktop-dark.png', w: 1440, h: 900, dark: true },
   { path: '/', file: '03-landing-mobile-light.png', w: 390, h: 844, mobile: true },
   { path: '/', file: '04-landing-mobile-dark.png', w: 390, h: 844, mobile: true, dark: true },
-  { path: '/studio', file: '05-studio-desktop-light.png', w: 1440, h: 900 }
+  { path: '/studio', file: '05-studio-desktop-light.png', w: 1440, h: 900, auth: true }
 ]
 
 const results = []
@@ -166,6 +191,15 @@ for (const p of PAGES) {
     await withTab(BASE + '/', async ({ evaluate }) => {
       await evaluate(`localStorage.removeItem(${JSON.stringify(THEME_KEY)})`)
     }, { settle: 1000 })
+  }
+
+  if (p.auth) {
+    // 种真实会员令牌：/studio 的守卫只放行已登录会员
+    await withTab(BASE + '/', async ({ evaluate }) => {
+      await evaluate(
+        `localStorage.setItem('ys_member_token', ${JSON.stringify(member.token)}); localStorage.setItem('ys_member_user', ${JSON.stringify(JSON.stringify(member.user))})`
+      )
+    }, { settle: 900 })
   }
 
   await withTab(BASE + p.path, async ({ send, evaluate, logs, netFails }) => {
@@ -235,6 +269,28 @@ for (const p of PAGES) {
   })
 }
 
+/* ── 未登录访问 /studio：应被路由守卫送回首页登录卡片 ── */
+await withTab(BASE + '/', async ({ evaluate }) => {
+  await evaluate(`localStorage.removeItem('ys_member_token'); localStorage.removeItem('ys_member_user')`)
+}, { settle: 800 })
+const guard = await withTab(BASE + '/studio', async ({ send, evaluate }) => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  await sleep(1500)
+  return evaluate(`({
+    path: location.pathname,
+    hash: location.hash,
+    land: !!document.querySelector('.lp-hero'),
+    studio: !!document.querySelector('.compose-grid'),
+    focus: document.activeElement?.getAttribute('name') || ''
+  })`)
+})
+const guardOk = guard.path === '/' && guard.land && !guard.studio
+console.log(
+  (guardOk ? '✓' : '✗').padEnd(2),
+  '未登录访问 /studio → 回首页登录卡片'.padEnd(34),
+  JSON.stringify(guard)
+)
+
 /* ── favicon 家族体检（只跑一次，看浅色桌面那页即可） ── */
 const iconPage = results.find((r) => r.file === '01-landing-desktop-light.png')
 console.log('\n══════════ favicon / manifest ══════════')
@@ -298,6 +354,6 @@ chrome.kill()
 await sleep(400)
 
 const hardErrs = allErrs.filter((e) => !e.kind.includes('warning'))
-const failed = flagged.length + hardErrs.length + allNets.length + iconBad
+const failed = flagged.length + hardErrs.length + allNets.length + iconBad + (guardOk ? 0 : 1)
 console.log('\n' + (failed ? `❌ ${failed} 项需要注意` : '✅ 全部通过') + `　截图在 ${resolve(OUT)}`)
 process.exit(failed ? 1 : 0)

@@ -129,15 +129,27 @@ function backHome() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-// 顶栏「登录」跳到 /#login 时，把焦点落到用户名输入框
+// 未登录访问 /studio、点「开始填词」或窄屏菜单「登录 / 注册」都会落到 /#login：
+// 把登录卡片滚到视口中间，并把焦点落到用户名输入框。
+function revealLogin() {
+  if (isLoggedIn.value) return
+  nextTick(() => {
+    document.getElementById('login')?.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'center'
+    })
+    focusUser()
+  })
+}
+
 watch(
   () => route.hash,
   (h) => {
-    if (h === '#login' && !isLoggedIn.value) focusUser()
+    if (h === '#login') revealLogin()
   }
 )
 onMounted(() => {
-  if (route.hash === '#login') focusUser()
+  if (route.hash === '#login') revealLogin()
   // 入场动效只播一次：播完后给卡片加上 is-ready，后续切模式不再重放整串入场动画
   if (prefersReducedMotion()) ready.value = true
   else readyTimer = window.setTimeout(() => (ready.value = true), 1500)
@@ -314,6 +326,8 @@ onBeforeUnmount(() => window.clearTimeout(readyTimer))
   position: relative;
   isolation: isolate;
   width: 100%;
+  /* 被 /#login 定位时给吸顶导航留出位置（路由滚动与 scrollIntoView 都会留白） */
+  scroll-margin-top: 92px;
   padding: 30px 32px 24px;
   background: color-mix(in srgb, var(--paper-2) 94%, #fff);
   border: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);

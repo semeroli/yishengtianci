@@ -171,6 +171,8 @@ function toWebRequest(req, origin) {
  * @param {object} [o.apiEnv]               local 模式下的 env（含 DB 绑定）
  * @param {string[]} [o.stubFirst=[]]       这些前缀强制走 stub（哪怕 api=local）
  * @param {string} [o.proxyApi='']          把 /api/* 转发到这个线上域名取真实数据（优先级最高）
+ * @param {object} [o.authUser=null]        传入后 /api/auth/me 一律返回这个会员（预渲染用：
+ *                                          /studio 需要登录态才能渲染出来，构建机没有真账号）
  */
 export async function startPreview({
   dir = 'dist',
@@ -179,7 +181,8 @@ export async function startPreview({
   api = 'stub',
   apiEnv = null,
   stubFirst = [],
-  proxyApi = ''
+  proxyApi = '',
+  authUser = null
 } = {}) {
   const root = join(process.cwd(), dir)
   try {
@@ -214,6 +217,14 @@ export async function startPreview({
 
     /* ── 接口 ── */
     if (pathname === '/api' || pathname.startsWith('/api/')) {
+      /* 预渲染专用：/api/auth/me 直接应答一枚假会员，让 /studio 能带着登录态渲染出正文。
+       * 必须排在 proxyApi 之前 —— 否则连了线上真接口时，假令牌会被线上 401 打回来。 */
+      if (authUser && pathname === '/api/auth/me' && (req.method || 'GET').toUpperCase() === 'GET') {
+        const body = JSON.stringify({ code: 0, message: 'ok', data: { user: authUser } })
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) })
+        res.end(body)
+        return
+      }
       // ① 转发线上（只有构建时显式指了 YS_API 才走这条）
       if (proxyApi) {
         try {
