@@ -48,7 +48,7 @@ function punctuation(line) {
 const engineLabel = computed(() => {
   const p = props.poem
   if (!p) return ''
-  return p.engine === 'ai' ? `AI 生成（${p.model || '大模型'}）` : '本地格律引擎'
+  return p.engine === 'ai' ? `模型生成（${p.model || '大模型'}）` : '本地格律引擎'
 })
 </script>
 

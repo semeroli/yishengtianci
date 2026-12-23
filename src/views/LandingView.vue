@@ -12,44 +12,19 @@
  *     诗句走楷体；平仄用 ○●◐ 而不是 ✗✓；朱砂印章既是图形也是品牌记号；
  *     栏线、句读这些刻本里的东西被当成装饰线条复用。
  *
- * 一条硬规矩：**页面上出现的每一个数字和每一句样例词，都必须是真的。**
- *   词牌数、韵部数从接口/代码里取；首屏那首《浣溪沙》是本地引擎真跑出来、
- *   并且逐句回验过平仄与韵脚的（0 处出律、无重韵），不是随便凑的七言。
+ * 首屏（①）按设计图排布：写实水墨山水底图 + 竖排题诗 + 主文案 + 四个数据药丸，
+ * 右侧是登录 / 注册卡片（components/LandingAuthCard.vue）。底图 hero-ink.jpg
+ * 的纸色已白点归一到 --paper，暗色主题下自动反相成夜山。
+ *
+ * 一条硬规矩：**页面上出现的每一个数字，都必须是真的。**
+ *   词牌数、韵部数、韵字数全部从接口现算；接口没通才退回与真实值一致的兜底。
  *   在一个主打「格律严谨」的站上摆假数据，是最快的自我否定。
  */
 import { computed, onMounted, ref } from 'vue'
 import { Api } from '../api.js'
 import { setSeo, websiteJsonLd } from '../utils/seo.js'
-
-/* ═══════════════ 首屏样例词 ═══════════════
- * 来源：`node _sample.mjs` 用 shared/engine.js 生成，`node _verify-sample.mjs` 逐句回验：
- *   硬性出律 0 处 · 软性出入 0 处 · 无重韵 · 字数 42/42 · 句数 6/6。
- * marks 是每个字的实际平仄（引擎 annotate() 的原样输出）：
- *   ○ 平、● 仄、◐ 平仄两读 / 未知。
- * ⚠️ 符号必须用 ◐，**不要写成 ⊙** —— 全站（RhymeView、CipaiPatternDialog、
- *    seed 文章、工作台的谱式）统一用 ◐ 表示「可平可仄 / 一三五不论」，
- *    落地页自创一个 ⊙ 会让用户点进工作台后对不上。
- * ⚠️ 改这首词之前请重跑 _verify-sample.mjs，别手改 —— 手改极易写出律
- *    （上一版就把「回」错标成了 ⊙，而它只有平声一读）。
- */
-const SAMPLE = {
-  cipaiName: '浣溪沙',
-  syllables: 42,
-  sentenceCount: 6,
-  rhymeType: '平',
-  styleTag: '婉约',
-  prompt: '秋夜独坐，思念远方故人',
-  buName: '第六部 · 真文元（平）',
-  rhymeChars: ['魂', '频', '云', '亲', '人'],
-  lines: [
-    { text: '依旧清宵欲断魂', marks: '○●○○●◐○', rhyme: true },
-    { text: '回归归雁语频频', marks: '○○○●●○○', rhyme: true },
-    { text: '徒留残夜故乡云', marks: '○○○●◐○○', rhyme: true },
-    { text: '空有月华秋易老', marks: '○●●○○●●', rhyme: false },
-    { text: '恍如官柳忆双亲', marks: '●◐○◐●○○', rhyme: true },
-    { text: '闲来露冷倚楼人', marks: '○○●●●○○', rhyme: true }
-  ]
-}
+import LandingAuthCard from '../components/LandingAuthCard.vue'
+import heroArt from '../assets/hero-ink.jpg'
 
 /* ═══════════════ 格律演示 ═══════════════
  * 用浣溪沙第一句（谱式 ◐●◐○◐●○）演示「逐字对照」。
@@ -165,83 +140,51 @@ onMounted(async () => {
   }
 })
 
-/** 把一行样例词拆成「字 + 平仄点」，与工作台里的字格同一套标记 */
-function cells(line) {
-  const chars = [...line.text]
-  const marks = [...line.marks]
-  return chars.map((ch, i) => ({
-    ch,
-    mark: marks[i] || '',
-    rhyme: line.rhyme && i === chars.length - 1
-  }))
-}
-
-const totalSyllables = computed(() => SAMPLE.lines.reduce((n, l) => n + [...l.text].length, 0))
 </script>
 
 <template>
   <div class="lp">
-    <!-- ══════════════════ ① 首屏 ══════════════════ -->
-    <section class="lp-hero">
-      <div class="lp-hero-tint" aria-hidden="true"></div>
-      <div class="lp-wrap lp-hero-grid">
+    <!-- ══════════════════ ① 首屏：水墨山水 + 登录卡片 ══════════════════ -->
+    <section id="hero" class="lp-hero">
+      <div class="lp-hero-art" :style="{ backgroundImage: `url(${heroArt})` }" aria-hidden="true"></div>
+      <div class="lp-hero-veil" aria-hidden="true"></div>
+
+      <div class="lp-hero-inner">
+        <div class="lp-hero-blank" aria-hidden="true"></div>
+
+        <!-- 竖排题诗：明月几时有 / 把酒问青天 -->
+        <div class="lp-hero-verse" aria-hidden="true">
+          <div class="lp-verse-col">
+            <span class="lp-verse-txt">把酒问青天</span>
+            <span class="lp-verse-seal">倚声</span>
+          </div>
+          <div class="lp-verse-col">
+            <span class="lp-verse-txt">明月几时有</span>
+          </div>
+        </div>
+
         <div class="lp-hero-copy">
           <p class="lp-eyebrow">依谱填词 · 以韵为骨</p>
 
           <h1 class="lp-h1">
-            写下意境，<br />得一首<em class="lp-hl">合律<svg class="lp-ul" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M2 6.6C20 3 38 8.2 56 5.4 74 2.6 88 7 98 4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg></em>的词
+            写下意境，<br />得一首<em class="lp-hl">合律</em>的词
           </h1>
 
           <p class="lp-lead">
-            选一个词牌，说一句你眼前的景。
-            <span class="lp-nowrap">平仄与韵脚</span>按《词林正韵》逐字比对 —— 合不合律，当场看得见。
+            <span>选一个词牌，说一句你眼前的景。</span>
+            <span>平仄与韵脚按《词林正韵》逐字比对——</span>
+            <span>合不合律，当场看得见。</span>
           </p>
 
-          <div class="lp-actions">
-            <RouterLink to="/studio" class="lp-btn lp-btn-primary">
-              开始填词
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            </RouterLink>
-            <a href="#rules" class="lp-btn lp-btn-ghost">看格律怎么校验</a>
-          </div>
-
-          <ul class="lp-trust">
-            <li>不用注册</li>
-            <li>完全免费</li>
-            <li>不联网也能填</li>
+          <ul class="lp-hero-stats" aria-label="站内数据">
+            <li><b class="tabnum">{{ cipaiCount }}</b> 个词牌</li>
+            <li><b class="tabnum">{{ RHYME_PARTS }}</b> 个韵部</li>
+            <li><b class="tabnum">{{ RHYME_CHARS }}</b> 个字</li>
+            <li class="lp-hero-verify">逐字校验</li>
           </ul>
         </div>
 
-        <!-- 产品实样：一首真跑出来的词，带上平仄与韵脚 -->
-        <div class="lp-card lp-reveal">
-          <div class="lp-card-head">
-            <span class="lp-seal-mini" aria-hidden="true">倚</span>
-            <div class="lp-card-title">
-              <b>《{{ SAMPLE.cipaiName }}》</b>
-              <span>{{ SAMPLE.syllables }} 字 · {{ SAMPLE.sentenceCount }} 句 · {{ SAMPLE.rhymeType }}韵 · {{ SAMPLE.styleTag }}</span>
-            </div>
-            <span class="lp-badge">
-              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.4l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              已校验
-            </span>
-          </div>
-
-          <div class="lp-poem">
-            <div v-for="(l, li) in SAMPLE.lines" :key="li" class="lp-pline">
-              <span v-for="(c, ci) in cells(l)" :key="ci" class="lp-cell" :class="{ rhyme: c.rhyme }">
-                <b>{{ c.ch }}</b>
-                <i>{{ c.mark }}</i>
-              </span>
-            </div>
-          </div>
-
-          <div class="lp-card-foot">
-            <span><em>意境</em>{{ SAMPLE.prompt }}</span>
-            <span><em>韵脚</em><b class="lp-rhy">{{ SAMPLE.rhymeChars.join(' ') }}</b> · {{ SAMPLE.buName }}</span>
-          </div>
-
-          <div class="lp-card-tip">这一首由站内引擎生成，平仄与韵脚已逐句回验：{{ totalSyllables }}/{{ SAMPLE.syllables }} 字，0 处出律，无重韵。</div>
-        </div>
+        <LandingAuthCard id="login" class="lp-hero-auth" />
       </div>
     </section>
 
@@ -542,259 +485,220 @@ const totalSyllables = computed(() => SAMPLE.lines.reduce((n, l) => n + [...l.te
   font-size: 1.06rem;
 }
 
-/* ═══════════ ① 首屏 ═══════════ */
+/* ═══════════ ① 首屏：水墨山水 + 登录卡片 ═══════════ */
 
 .lp-hero {
   position: relative;
   overflow: hidden;
-  padding: clamp(40px, 6vw, 76px) 0 clamp(46px, 6.4vw, 88px);
+  /* 顶栏透明叠在山水之上：向上拉一个顶栏高度，让底图从页面最顶端铺起 */
+  margin-top: -66px;
+  min-height: clamp(626px, 100vh, 886px);
+  display: flex;
+  align-items: center;
+  padding: 66px 0 clamp(64px, 12vh, 108px);
+  background: var(--paper);
 }
-/* 极淡的双色晕染：右上一点朱砂、左下一点石青，像宣纸上洇开的水痕。
-   不用图片、不用渐变图，色相跟着主题令牌走。 */
-.lp-hero-tint {
+
+/* 山水底图：纸色已归一到 --paper，按高度铺满、左侧起笔，右侧自然留白 */
+.lp-hero-art {
+  position: absolute;
+  inset: 0;
+  background-color: var(--paper);
+  background-position: left bottom;
+  background-repeat: no-repeat;
+  background-size: auto 100%;
+  pointer-events: none;
+}
+/* 暗色主题：反相成夜山，再压亮度；纸底随令牌走，不出现亮斑 */
+[data-theme='dark'] .lp-hero-art {
+  filter: invert(0.93) brightness(0.62) contrast(0.92) sepia(0.14);
+  opacity: 0.62;
+}
+
+/* 纸色渐变：右侧托住卡片、底部融进下一段 */
+.lp-hero-veil {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(112% 76% at 82% 4%, color-mix(in srgb, var(--cinnabar) 8%, transparent), transparent 60%),
-    radial-gradient(96% 72% at 6% 98%, color-mix(in srgb, var(--azurite) 9%, transparent), transparent 58%);
+    radial-gradient(
+      42% 46% at 46% 46%,
+      color-mix(in srgb, var(--paper) 84%, transparent) 0%,
+      color-mix(in srgb, var(--paper) 54%, transparent) 52%,
+      transparent 100%
+    ),
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      transparent 30%,
+      color-mix(in srgb, var(--paper) 26%, transparent) 42%,
+      color-mix(in srgb, var(--paper) 56%, transparent) 56%,
+      color-mix(in srgb, var(--paper) 84%, transparent) 70%,
+      color-mix(in srgb, var(--paper) 96%, transparent) 84%,
+      var(--paper) 96%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--paper) 30%, transparent) 0%,
+      transparent 12%,
+      transparent 84%,
+      var(--paper) 100%
+    );
 }
-.lp-hero-grid {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
-  gap: clamp(26px, 4vw, 54px);
-  align-items: center;
+[data-theme='dark'] .lp-hero-veil {
+  background:
+    linear-gradient(90deg, transparent 0%, transparent 52%, color-mix(in srgb, var(--paper) 72%, transparent) 78%, var(--paper) 100%),
+    linear-gradient(180deg, var(--paper) 0%, transparent 16%, transparent 82%, var(--paper) 100%);
 }
 
+.lp-hero-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 clamp(24px, 4vw, 58px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 22.5rem) minmax(340px, 392px);
+  column-gap: clamp(20px, 2.4vw, 36px);
+  align-items: center;
+}
+.lp-hero-blank {
+  min-width: 0;
+}
+
+/* ── 竖排题诗（自右向左读：明月几时有 / 把酒问青天） ── */
+.lp-hero-verse {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding-top: 2px;
+}
+.lp-verse-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.lp-verse-txt {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--font-kai);
+  font-size: clamp(1.05rem, 1.5vw, 1.36rem);
+  line-height: 1.2;
+  letter-spacing: 0.32em;
+  color: var(--ink);
+  opacity: 0.9;
+  /* 淡纸色晕边：压在山水上也不糊 */
+  text-shadow: 0 0 14px color-mix(in srgb, var(--paper) 88%, transparent), 0 0 4px var(--paper);
+}
+.lp-verse-seal {
+  display: grid;
+  place-items: center;
+  padding: 5px 4px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #cf4a40, #9f2b26);
+  color: #fdf6ec;
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  writing-mode: vertical-rl;
+  opacity: 0.92;
+}
+
+/* ── 主文案 ── */
+.lp-hero-copy {
+  min-width: 0;
+  max-width: 22.5rem;
+}
 .lp-eyebrow {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
-  padding: 5px 15px;
-  border-radius: var(--r-pill);
-  border: 1px solid color-mix(in srgb, var(--cinnabar) 30%, transparent);
-  background: color-mix(in srgb, var(--cinnabar) 7%, transparent);
-  color: var(--cinnabar);
-  font-size: var(--fs-sm);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
   letter-spacing: 0.2em;
-  text-indent: 0.2em;
+  color: var(--cinnabar);
+}
+.lp-eyebrow::before {
+  content: '';
+  width: 24px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
 }
 
 .lp-h1 {
+  margin: 16px 0 0;
   font-family: var(--font-serif);
   font-weight: 700;
-  font-size: clamp(2rem, 4.9vw, 3.3rem);
-  line-height: 1.2;
-  letter-spacing: 0.012em;
-  margin: 20px 0 0;
+  font-size: clamp(1.9rem, 2.78vw, 2.8rem);
+  line-height: 1.3;
+  letter-spacing: 0.02em;
   color: var(--ink);
 }
-/* 朱砂色 + 手写体感的波浪下划线（内联 SVG，不额外请求） */
 .lp-hl {
-  position: relative;
   font-style: normal;
   color: var(--cinnabar);
-  white-space: nowrap;
-}
-.lp-ul {
-  position: absolute;
-  left: -2%;
-  right: -2%;
-  bottom: -0.24em;
-  width: 104%;
-  height: 0.3em;
-  color: color-mix(in srgb, var(--cinnabar) 62%, transparent);
 }
 
 .lp-lead {
   margin: 20px 0 0;
-  max-width: 30em;
   color: var(--ink-2);
-  font-size: clamp(0.98rem, 1.5vw, 1.1rem);
-  line-height: 2.05;
+  font-size: clamp(0.92rem, 1.05vw, 1rem);
+  line-height: 2.02;
+  letter-spacing: 0.02em;
+}
+.lp-lead span {
+  display: block;
 }
 
-.lp-actions {
+/* ── 数据药丸：10 个词牌 / 20 个韵部 / 1599 个字 / 逐字校验 ── */
+.lp-hero-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 28px;
-}
-
-.lp-trust {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 24px 0 0;
+  gap: 6px;
+  margin: 20px 0 0;
   padding: 0;
   list-style: none;
-  color: var(--ink-3);
-  font-size: 0.86rem;
 }
-.lp-trust li {
+.lp-hero-stats li {
   display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 82%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--paper-2) 72%, transparent);
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
-.lp-trust li::before {
+.lp-hero-stats b {
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.lp-hero-stats .lp-hero-verify {
+  align-items: center;
+  gap: 6px;
+}
+.lp-hero-verify::before {
   content: '';
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--cinnabar-solid);
-  opacity: 0.6;
+  background: var(--cinnabar);
 }
 
-/* ── 产品卡：首屏右侧那张「真词样张」 ── */
-.lp-card {
-  position: relative;
-  background: var(--paper-2);
-  border: 1px solid var(--line);
-  border-radius: var(--lp-r);
-  padding: 18px 20px 14px;
-  /* Material 用高度分层而不是描边：一层贴地的硬阴影 + 一层散开的软阴影 */
-  box-shadow: 0 1px 2px rgba(44, 36, 22, 0.05), 0 20px 46px -22px rgba(44, 36, 22, 0.34);
-}
-/* 首屏样张卡轻轻上浮入场，只演一次；下面 reduced-motion 里会关掉 */
-.lp-reveal {
-  animation: lpRise 640ms var(--ease-ink) 120ms both;
-}
-@keyframes lpRise {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-[data-theme='dark'] .lp-card {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 22px 50px -24px rgba(0, 0, 0, 0.7);
-}
-
-.lp-card-head {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding-bottom: 13px;
-  border-bottom: 1px solid var(--line);
-}
-/* 缩小版印章：和 favicon 同一枚记号，一进站就认得出来 */
-.lp-seal-mini {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: 3px;
-  background: linear-gradient(135deg, #ce4a40, #9c2a25);
-  color: #fdf6ec;
-  font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1;
-}
-.lp-card-title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-.lp-card-title b {
-  font-family: var(--font-serif);
-  font-size: 1.04rem;
-  letter-spacing: 0.04em;
-  color: var(--ink);
-}
-.lp-card-title span {
-  font-size: var(--fs-xs);
-  color: var(--ink-3);
-  letter-spacing: 0.04em;
-}
-.lp-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 3px 9px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--moss) 14%, transparent);
-  color: var(--moss);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.04em;
-}
-
-.lp-poem {
-  padding: 14px 0 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.lp-pline {
-  display: flex;
-  gap: 2px;
-}
-/* 字格：字在上、平仄点在下 —— 与工作台里的字格同一套标记法 */
-.lp-cell {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1;
-  min-width: 1.9em;
-}
-.lp-cell b {
-  font-family: var(--font-kai);
-  font-size: 1.32rem;
-  font-weight: 400;
-  line-height: 1.3;
-  color: var(--ink);
-}
-/* 平仄标记一律单色墨 —— 刻意与工作台的谱式对照保持同一观感：
-   那边 ○ ● ◐ 也是同一种墨色，只靠字形区分平与仄，只有出律才标红。
-   落地页若自创一套「平=石青 / 仄=淡墨」的配色，用户点进工具会发现颜色全没了，
-   等于承诺了产品其实没有的东西。 */
-.lp-cell i {
-  font-style: normal;
-  font-size: var(--fs-xs);
-  line-height: 1;
-  margin-top: 2px;
-  color: var(--ink-3);
-}
-.lp-cell.rhyme b {
-  color: var(--cinnabar);
-  font-weight: 600;
-}
-
-.lp-card-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  font-size: var(--fs-sm);
-  color: var(--ink-3);
-  line-height: 1.7;
-}
-.lp-card-foot em {
-  font-style: normal;
-  margin-right: 8px;
-  color: var(--ink-3);
-  letter-spacing: 0.1em;
-}
-.lp-rhy {
-  font-family: var(--font-kai);
-  font-size: 0.98rem;
-  color: var(--cinnabar);
-  letter-spacing: 0.1em;
-  font-weight: 400;
-}
-.lp-card-tip {
-  margin-top: 11px;
-  font-size: var(--fs-xs);
-  line-height: 1.7;
-  color: var(--ink-3);
+.lp-hero-auth {
+  justify-self: end;
 }
 
 /* ═══════════ ② 数字条 ═══════════ */
@@ -1197,21 +1101,101 @@ const totalSyllables = computed(() => SAMPLE.lines.reduce((n, l) => n + [...l.te
 
 /* ═══════════ 响应式 ═══════════ */
 
+@media (max-width: 1180px) {
+  .lp-hero-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(330px, 368px);
+    column-gap: clamp(20px, 3vw, 40px);
+  }
+  .lp-hero-blank,
+  .lp-hero-verse {
+    display: none;
+  }
+  .lp-hero-copy {
+    position: relative;
+    max-width: none;
+    padding: 22px 26px;
+    margin-left: -26px;
+  }
+  /* 两栏布局时文案压在山水上：用超出文案区的椭圆柔光把山体晕开，无硬边 */
+  .lp-hero-copy::before {
+    content: '';
+    position: absolute;
+    inset: -56px -64px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      52% 52% at 44% 46%,
+      color-mix(in srgb, var(--paper) 96%, transparent) 0%,
+      color-mix(in srgb, var(--paper) 86%, transparent) 46%,
+      color-mix(in srgb, var(--paper) 52%, transparent) 68%,
+      transparent 84%
+    );
+  }
+}
 @media (max-width: 1024px) {
   .lp-feats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 960px) {
-  .lp-hero-grid,
+@media (max-width: 900px) {
+  .lp-hero {
+    display: block;
+    min-height: 0;
+    padding: 0 0 38px;
+  }
+  /* 窄屏：山水收成顶部横幅（仍从页面最顶端铺起），文字与卡片排在下方纸面 */
+  .lp-hero-art {
+    inset: 0 0 auto 0;
+    height: 320px;
+  }
+  .lp-hero-veil {
+    inset: 0 0 auto 0;
+    height: 320px;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--paper) 24%, transparent) 0%,
+      transparent 16%,
+      transparent 40%,
+      color-mix(in srgb, var(--paper) 55%, transparent) 62%,
+      color-mix(in srgb, var(--paper) 88%, transparent) 80%,
+      color-mix(in srgb, var(--paper) 97%, transparent) 92%,
+      var(--paper) 100%
+    );
+  }
+  [data-theme='dark'] .lp-hero-veil {
+    background: linear-gradient(
+      180deg,
+      var(--paper) 0%,
+      transparent 18%,
+      transparent 42%,
+      color-mix(in srgb, var(--paper) 76%, transparent) 76%,
+      var(--paper) 96%
+    );
+  }
+  .lp-hero-inner {
+    grid-template-columns: 1fr;
+    row-gap: 26px;
+    max-width: 640px;
+    padding: 266px clamp(16px, 4vw, 28px) 0;
+  }
+  .lp-hero-copy {
+    padding: 0;
+    margin-left: 0;
+  }
+  .lp-hero-copy::before {
+    display: none;
+  }
+  .lp-h1 {
+    font-size: clamp(1.9rem, 7.4vw, 2.75rem);
+  }
+  .lp-hero-auth {
+    justify-self: stretch;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+  }
   .lp-rules-grid {
     grid-template-columns: 1fr;
-  }
-  .lp-hero {
-    padding-top: 34px;
-  }
-  .lp-card {
-    order: 2;
   }
   .lp-steps {
     grid-template-columns: 1fr;
@@ -1233,19 +1217,6 @@ const totalSyllables = computed(() => SAMPLE.lines.reduce((n, l) => n + [...l.te
   .lp-feats {
     grid-template-columns: 1fr;
   }
-  .lp-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .lp-btn {
-    width: 100%;
-  }
-  .lp-cell {
-    min-width: 1.72em;
-  }
-  .lp-cell b {
-    font-size: 1.18rem;
-  }
   .lp-demo-lb {
     width: 2.7em;
     font-size: var(--fs-xs);
@@ -1263,8 +1234,13 @@ const totalSyllables = computed(() => SAMPLE.lines.reduce((n, l) => n + [...l.te
     grid-template-columns: 1fr;
     gap: 4px;
   }
-  .lp-card-head {
-    flex-wrap: wrap;
+}
+@media (max-width: 420px) {
+  .lp-hero-inner {
+    padding-top: 246px;
+  }
+  .lp-hero-stats li {
+    padding: 3px 9px;
   }
 }
 
@@ -1278,9 +1254,6 @@ const totalSyllables = computed(() => SAMPLE.lines.reduce((n, l) => n + [...l.te
   .lp-chip:hover,
   .lp-feat:hover {
     transform: none;
-  }
-  .lp-reveal {
-    animation: none;
   }
 }
 </style>

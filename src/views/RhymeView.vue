@@ -30,7 +30,7 @@ onMounted(async () => {
     /* 接口不通就保持默认值 —— 页面照样完整 */
   }
 })
-onBeforeUnmount(() => (document.title = '倚声 · AI填词工坊'))
+onBeforeUnmount(() => (document.title = '倚声 · 填词工坊'))
 </script>
 
 <template>

@@ -9,7 +9,7 @@ import { setSeo, websiteJsonLd } from '../utils/seo.js'
  * 这一页要回答三件事：这东西是什么、生成的词为什么合律、数据存在哪。
  */
 
-const site = ref({ site_name: '倚声 · AI填词工坊', site_desc: '', footer_note: '' })
+const site = ref({ site_name: '倚声 · 填词工坊', site_desc: '', footer_note: '' })
 
 onMounted(async () => {
   try {
@@ -23,7 +23,7 @@ onMounted(async () => {
     jsonLd: websiteJsonLd()
   })
 })
-onBeforeUnmount(() => (document.title = '倚声 · AI填词工坊'))
+onBeforeUnmount(() => (document.title = '倚声 · 填词工坊'))
 </script>
 
 <template>
@@ -75,7 +75,7 @@ onBeforeUnmount(() => (document.title = '倚声 · AI填词工坊'))
       </section>
 
       <section class="panel">
-        <h3>关于 AI 通道</h3>
+        <h3>关于模型通道</h3>
         <p>
           站点支持接大模型：配上 API Key 后，会先请模型写一稿，
           再<b>逐句校验</b>字数、平仄、韵脚、重韵——任何一句不达标，整首退回本地引擎重做。

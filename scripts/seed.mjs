@@ -425,7 +425,7 @@ async function main() {
 
   // ④ 站点设置
   const SETTINGS = {
-    site_name: '倚声 · AI填词工坊',
+    site_name: '倚声 · 填词工坊',
     site_desc: '输入一段意境，选一个词牌，得一首合律的词。',
     logo: '🏮',
     footer_note: '倚声填词，以韵为骨。',

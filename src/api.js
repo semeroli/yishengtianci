@@ -6,14 +6,18 @@
  */
 
 const TOKEN_KEY = 'ys_admin_token'
+const MEMBER_TOKEN_KEY = 'ys_member_token'
 const VISITOR_KEY = 'ys_visitor'
 
 // ── 令牌：一个 ref 做唯一真相，避免「名字更新了角色没更新」那类陈旧状态 ──
 let _token = null
+let _memberToken = null
 try {
   _token = localStorage.getItem(TOKEN_KEY) || ''
+  _memberToken = localStorage.getItem(MEMBER_TOKEN_KEY) || ''
 } catch {
   _token = ''
+  _memberToken = ''
 }
 
 export const getToken = () => _token || ''
@@ -22,6 +26,16 @@ export function setToken(t) {
   try {
     if (t) localStorage.setItem(TOKEN_KEY, t)
     else localStorage.removeItem(TOKEN_KEY)
+  } catch {}
+}
+
+/** 前台普通用户令牌（与后台管理员令牌分开存，互不覆盖） */
+export const getMemberToken = () => _memberToken || ''
+export function setMemberToken(t) {
+  _memberToken = t || ''
+  try {
+    if (t) localStorage.setItem(MEMBER_TOKEN_KEY, t)
+    else localStorage.removeItem(MEMBER_TOKEN_KEY)
   } catch {}
 }
 
@@ -47,6 +61,12 @@ export function onAuthExpired(fn) {
   return () => window.removeEventListener(AUTH_EVENT, fn)
 }
 
+const MEMBER_AUTH_EVENT = 'ys-member-auth-expired'
+export function onMemberAuthExpired(fn) {
+  window.addEventListener(MEMBER_AUTH_EVENT, fn)
+  return () => window.removeEventListener(MEMBER_AUTH_EVENT, fn)
+}
+
 export class ApiError extends Error {
   constructor(message, status, payload) {
     super(message)
@@ -61,7 +81,7 @@ export class ApiError extends Error {
  * @param {object} opts  { method, body, query, raw, admin }
  */
 export async function api(path, opts = {}) {
-  const { method = 'GET', body, query, raw = false, admin = false, timeout = 60000 } = opts
+  const { method = 'GET', body, query, raw = false, admin = false, member = false, timeout = 60000 } = opts
   let url = '/api' + path
   if (query) {
     const qs = new URLSearchParams(
@@ -73,6 +93,9 @@ export async function api(path, opts = {}) {
   const headers = {}
   if (admin) {
     const t = getToken()
+    if (t) headers.Authorization = 'Bearer ' + t
+  } else if (member) {
+    const t = getMemberToken()
     if (t) headers.Authorization = 'Bearer ' + t
   }
   let payload
@@ -111,6 +134,9 @@ export async function api(path, opts = {}) {
     if (res.status === 401 && admin) {
       setToken('')
       window.dispatchEvent(new CustomEvent(AUTH_EVENT))
+    } else if (res.status === 401 && member) {
+      setMemberToken('')
+      window.dispatchEvent(new CustomEvent(MEMBER_AUTH_EVENT))
     }
     throw new ApiError(msg, res.status, data)
   }
@@ -148,6 +174,13 @@ export const Api = {
   removeFavorite: (id) => del(`/favorites/${id}`),
 
   adminLogin: (username, password, code) => post('/admin/login', { username, password, code }),
+
+  // 前台用户（与后台管理员完全隔离）
+  authRegister: (payload) => post('/auth/register', payload),
+  authLogin: (username, password) => post('/auth/login', { username, password }),
+  authMe: () => get('/auth/me', null, { member: true }),
+  authLogout: () => post('/auth/logout', null, { member: true }),
+
   adminLogout: () => post('/admin/logout', null, { admin: true }),
   adminRevokeAllSessions: () => post('/admin/sessions/revoke-all', null, { admin: true }),
   adminSession: () => get('/admin/session', null, { admin: true }),

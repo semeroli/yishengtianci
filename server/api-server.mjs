@@ -157,7 +157,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  倚声 API 已启动  →  http://127.0.0.1:${PORT}${PROD ? '  (含静态站点)' : '  (仅 /api)'}`)
   console.log(`  数据库文件      →  ${join(ROOT, '.data', 'yisheng.db')}`)
-  console.log(`  AI 通道         →  ${env.AI_API_KEY ? '已配置（模型 ' + (env.AI_MODEL || '默认') + '）' : '未配置，使用本地格律引擎'}\n`)
+  console.log(`  模型通道        →  ${env.AI_API_KEY ? '已配置（模型 ' + (env.AI_MODEL || '默认') + '）' : '未配置，使用本地格律引擎'}\n`)
 })
 
 process.on('SIGINT', () => {

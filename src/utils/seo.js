@@ -87,7 +87,7 @@ let jsonLdEl = null
  * @param {object} [o.jsonLd]     结构化数据（Article / WebSite）
  */
 export function setSeo(o = {}) {
-  const siteName = '倚声 · AI填词工坊'
+  const siteName = '倚声 · 填词工坊'
   const full = o.title ? `${o.title} · 倚声` : siteName
   const url = absUrl(o.url)
   const image = absUrl(o.image || DEFAULT_IMAGE)
@@ -132,7 +132,7 @@ export function articleJsonLd({ title, description, image, url, published, modif
     author: { '@type': 'Person', name: author || '管理员' },
     publisher: {
       '@type': 'Organization',
-      name: '倚声 · AI填词工坊',
+      name: '倚声 · 填词工坊',
       logo: { '@type': 'ImageObject', url: absUrl(DEFAULT_IMAGE) }
     },
     mainEntityOfPage: { '@type': 'WebPage', '@id': absUrl(url) }
@@ -143,7 +143,7 @@ export function websiteJsonLd() {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: '倚声 · AI填词工坊',
+    name: '倚声 · 填词工坊',
     url: SITE_ORIGIN + '/',
     description: '输入一段意境，选一个词牌，得一首合律的词。',
     potentialAction: {

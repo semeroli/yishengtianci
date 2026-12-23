@@ -1,4 +1,5 @@
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT DEFAULT '', role TEXT DEFAULT 'admin', must_change_pwd INTEGER DEFAULT 0, totp_secret TEXT DEFAULT '', totp_enabled INTEGER DEFAULT 0, failed_count INTEGER DEFAULT 0, locked_until TEXT, last_login_at TEXT, created_at TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT DEFAULT '', created_at TEXT DEFAULT (datetime('now')), last_login_at TEXT);
 CREATE TABLE IF NOT EXISTS login_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id INTEGER, username TEXT DEFAULT '', ip_address TEXT DEFAULT '', user_agent TEXT DEFAULT '', city TEXT DEFAULT '', success INTEGER DEFAULT 0, reason TEXT DEFAULT '', created_at TEXT DEFAULT (datetime('now')));
 CREATE INDEX IF NOT EXISTS idx_login_logs_admin ON login_logs(admin_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_login_logs_time ON login_logs(created_at DESC);

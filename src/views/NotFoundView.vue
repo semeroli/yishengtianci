@@ -14,7 +14,7 @@ const route = useRoute()
 const inAdmin = computed(() => route.path.startsWith('/admin'))
 
 onMounted(() => (document.title = '此处无词 · 倚声'))
-onBeforeUnmount(() => (document.title = '倚声 · AI填词工坊'))
+onBeforeUnmount(() => (document.title = '倚声 · 填词工坊'))
 </script>
 
 <template>

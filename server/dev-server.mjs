@@ -105,12 +105,12 @@ vite = await createViteServer({
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log('')
-  console.log('  倚声 · AI填词工坊  开发服务器已启动')
+  console.log('  倚声 · 填词工坊  开发服务器已启动')
   console.log(`  ────────────────────────────────────────────`)
   console.log(`  页面        →  http://127.0.0.1:${PORT}/`)
   console.log(`  后台入口    →  http://127.0.0.1:${PORT}/admin`)
   console.log(`  数据库文件  →  ${join(ROOT, '.data', 'yisheng.db')}`)
-  console.log(`  AI 通道     →  ${env.AI_API_KEY ? '已配置（模型 ' + (env.AI_MODEL || '默认') + '）' : '未配置，使用本地格律引擎'}`)
+  console.log(`  模型通道    →  ${env.AI_API_KEY ? '已配置（模型 ' + (env.AI_MODEL || '默认') + '）' : '未配置，使用本地格律引擎'}`)
   console.log('')
 })
 

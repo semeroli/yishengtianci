@@ -270,7 +270,7 @@ onMounted(async () => {
       <div class="adm-card-body maxw">
         <div class="adm-field">
           <label for="set-site-name">博客名称</label>
-          <input id="set-site-name" v-model="settings.site_name" class="input" type="text" placeholder="倚声 · AI填词工坊" />
+          <input id="set-site-name" v-model="settings.site_name" class="input" type="text" placeholder="倚声 · 填词工坊" />
         </div>
         <div class="adm-field">
           <label for="set-site-desc">博客描述</label>
@@ -308,7 +308,7 @@ onMounted(async () => {
         </div>
         <div class="adm-field">
           <label for="set-copyright">页脚版权</label>
-          <input id="set-copyright" v-model="settings.copyright" class="input" type="text" placeholder="© 倚声 · AI填词工坊" />
+          <input id="set-copyright" v-model="settings.copyright" class="input" type="text" placeholder="© 倚声 · 填词工坊" />
         </div>
         <div class="adm-field">
           <label for="set-footer-note">页脚小字</label>
@@ -469,25 +469,25 @@ onMounted(async () => {
     <!-- ③ API 设置 -->
     <div v-else-if="TAB === 'api'" class="adm-grid2">
       <div class="adm-card">
-        <div class="adm-card-head"><h3>AI 通道</h3></div>
+        <div class="adm-card-head"><h3>模型通道</h3></div>
         <div class="adm-card-body">
           <p class="tiny" style="color: var(--a-text-2); line-height: 1.9">
             密钥写在 <b>Cloudflare 控制台的 Secret</b> 里（本机写在 <code class="mono">.dev.vars</code>），
             不通过这个页面保存 —— 放数据库里等于把钥匙搁在门口。
           </p>
           <div class="kv"><span>通道状态</span><b>{{ settings.aiEnabled ? '已配置' : '未配置' }}</b></div>
-          <div class="kv"><span>需要的变量</span><b class="mono">AI_API_KEY / AI_BASE_URL / AI_MODEL / AI_DISABLE_THINKING / AI_TIMEOUT_MS</b></div>
+          <div class="kv"><span>需要的变量</span><b>密钥 · 接口地址 · 模型名 · 思考开关 · 超时</b></div>
           <div class="kv"><span>默认服务商</span><b class="mono">魔搭社区（ModelScope）</b></div>
           <div class="kv"><span>默认模型</span><b class="mono">Qwen/Qwen3.8-Flash-Next</b></div>
           <p class="tiny" style="color: var(--a-text-3); line-height: 1.9">
             没配密钥时，填词全部由本地格律引擎完成，功能不受影响。
-            魔搭上绝大多数模型是<b>推理型</b>，必须把 <code class="mono">AI_DISABLE_THINKING</code> 设为
+            魔搭上绝大多数模型是<b>推理型</b>，必须把 <code class="mono">wrangler.toml</code> 里的思考开关设为
             <code class="mono">1</code>，否则 max_tokens 会被思考过程整段吃掉、正文还没开始就截断了。
           </p>
           <p class="tiny" style="color: var(--a-text-3); line-height: 1.9">
             想换模型别凭感觉挑 —— 在本机跑 <code class="mono">npm run probe:models</code>，
             它会把候选模型挨个真机试一遍（耗时 / 正文字数 / 合律句数），并跑「不关思考」对照。
-            换模型只改 <code class="mono">wrangler.toml</code> 里 <code class="mono">AI_MODEL</code> 一行。
+            换模型只改 <code class="mono">wrangler.toml</code> 里的模型名一行。
           </p>
         </div>
       </div>

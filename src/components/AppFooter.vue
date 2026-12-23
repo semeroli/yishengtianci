@@ -21,7 +21,7 @@ const year = new Date().getFullYear()
           <div class="ftr-brand">
             <span v-if="customLogo" class="lamp">{{ site.logo }}</span>
             <span v-else class="brand-seal" aria-hidden="true">{{ SEAL_TEXT }}</span>
-            <b>{{ site.site_name || '倚声 · AI填词工坊' }}</b>
+            <b>{{ site.site_name || '倚声 · 填词工坊' }}</b>
           </div>
           <p class="small muted mb0">{{ site.site_desc || '输入一段意境，选一个词牌，得一首合律的词。' }}</p>
         </div>

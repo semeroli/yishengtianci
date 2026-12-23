@@ -108,7 +108,7 @@ async function copy(text, label) {
 
 async function sharePoem() {
   if (!poem.value) return
-  const text = textWithPunc() + '\n\n—— 由「倚声 · AI填词工坊」生成' + location.origin
+  const text = textWithPunc() + '\n\n—— 由「倚声 · 填词工坊」生成' + location.origin
   if (navigator.share) {
     try {
       await navigator.share({ title: `《${poem.value.cipaiName}》`, text })
@@ -296,7 +296,7 @@ onMounted(async () => {
         <template v-if="poem.theme">
           <div class="row between wrap">
             <span class="tiny strong">
-              {{ poem.themeSource === 'user' ? '按你确认的意境写' : 'AI 补全的意境' }}
+              {{ poem.themeSource === 'user' ? '按你确认的意境写' : '自动补全的意境' }}
             </span>
             <span v-if="poem.themeMood" class="tiny muted">情绪：{{ poem.themeMood }}</span>
           </div>

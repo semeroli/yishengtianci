@@ -1,4 +1,4 @@
-# 倚声 · AI填词工坊
+# 倚声 · 填词工坊
 
 输入一段意境，选一个词牌，得一首**合律**的词——平仄、韵脚、句读都过关，不是把字凑够就交。
 另附一个填词博客（文章 + 评论 + 后台），以及韵书速查、书法卡片、分享海报等配套工具。
@@ -6,7 +6,7 @@
 - **一套代码，本地和线上同跑**：API 与词牌/韵书数据放在 `shared/`，本地用 `node:sqlite` 顶替 D1，
   线上用 Cloudflare Pages Functions + 真 D1。没有"本地能跑线上报错"的分叉。
 - **填词不依赖大模型**：内置格律引擎（词牌谱 + 韵书 + 意象词库）就能压出合律的词。
-  想接大模型也可以，配好密钥即自动优先走 AI，失败回落本地引擎。
+  想接大模型也可以，配好密钥即自动优先走模型通道，失败回落本地引擎。
 - **12 个韵部、10 个可填词牌**，全部经过「重韵 / 出韵 / 破格」的回归自测。
 
 ---
@@ -357,6 +357,12 @@ npm run deploy        # = vite build && wrangler pages deploy dist
 | `/studio` | **填词工作台**（原来就在 `/`，2026-01 挪过来的） |
 | `/blog` `/rhyme` `/favorites` `/about` | 博客 / 韵书速查 / 我的词笺 / 关于 |
 | `/admin/*` | 后台（裸壳，不套前台顶栏页脚） |
+
+**首屏登录 / 注册**：落地页首屏右侧是 `src/components/LandingAuthCard.vue`，走
+`/api/auth/register | login | me | logout`；前台账号存在 `members` 表（与后台 `users` 完全隔离，
+服务端对 `r='member'` 的令牌直接拒绝 `/admin/*`，首次请求自动建表，无需手工迁移）。
+令牌存 `localStorage.ys_member_token`；顶栏未登录显示「登录」，已登录显示用户名与退出。
+首屏底图 `src/assets/hero-ink.jpg` 的纸色已归一到 `--paper`，暗色主题反相为夜山。
 
 **挪地址时注意**：站内所有「去填词」的入口（`AppHeader` 导航、`AppFooter`、`NotFoundView`、
 `BlogPostView` 面包屑、落地页全部 CTA）都必须指向 `/studio`；只有品牌 logo、后台「回到前台」

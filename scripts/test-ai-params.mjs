@@ -167,7 +167,7 @@ const burned = await catchMsg({ ...ENV, AI_DISABLE_THINKING: '0' }, () =>
   )
 )
 check('额度被思考吃光 ⇒ 报错点明「思考」', /思考/.test(burned.err || ''), burned.err)
-check('该报错给出解法（AI_DISABLE_THINKING）', /AI_DISABLE_THINKING/.test(burned.err || ''))
+check('该报错给出解法（关闭思考开关）', /关闭思考/.test(burned.err || ''))
 check('该报错带上 finish_reason', /finish_reason=length/.test(burned.err || ''))
 check('不把 7557 字思绪当正文返回', !burned.text)
 

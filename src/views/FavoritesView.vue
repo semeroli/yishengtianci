@@ -120,7 +120,7 @@ onMounted(() => {
         <p v-if="snap(f).prompt" class="tiny muted mb0">意境：{{ snap(f).prompt }}</p>
         <div class="row between mt1">
           <span class="tiny muted">{{ fmtRelative(f.created_at) }}</span>
-          <span class="tag tiny plain">{{ snap(f).engine === 'ai' ? 'AI' : '本地引擎' }}</span>
+          <span class="tag tiny plain">{{ snap(f).engine === 'ai' ? '模型' : '本地引擎' }}</span>
         </div>
       </article>
     </div>

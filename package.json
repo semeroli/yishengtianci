@@ -2,7 +2,7 @@
   "name": "yisheng-ai-ci",
   "private": true,
   "version": "1.0.0",
-  "description": "倚声 · AI填词工坊 —— 宋式美学的填词生成器 + 填词博客",
+  "description": "倚声 · 填词工坊 —— 宋式美学的填词生成器 + 填词博客",
   "type": "module",
   "scripts": {
     "dev": "node server/dev-server.mjs",

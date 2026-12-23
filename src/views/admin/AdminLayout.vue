@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
           </template>
         </template>
         <div class="adm-side-foot">
-          <p class="mb0">倚声 · AI填词工坊</p>
+          <p class="mb0">倚声 · 填词工坊</p>
           <p class="mb0">v1.0 · 本地格律引擎</p>
         </div>
       </aside>

@@ -151,7 +151,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
-  document.title = '倚声 · AI填词工坊'
+  document.title = '倚声 · 填词工坊'
 })
 </script>
 

@@ -10,7 +10,7 @@ const routes = [
     path: '/',
     name: 'home',
     component: () => import('../views/LandingView.vue'),
-    // title 留空 ⇒ afterEach 里 document.title 走默认的「倚声 · AI填词工坊」；
+    // title 留空 ⇒ afterEach 里 document.title 走默认的「倚声 · 填词工坊」；
     // 落地页 onMounted 里会再调 setSeo() 补 description / og / JSON-LD，两者不冲突。
     meta: { title: '' }
   },
@@ -108,7 +108,7 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to) => {
   const t = to.meta?.title
-  document.title = t ? `${t} · 倚声` : '倚声 · AI填词工坊'
+  document.title = t ? `${t} · 倚声` : '倚声 · 填词工坊'
 })
 
 export default router

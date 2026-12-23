@@ -351,7 +351,7 @@ function draw() {
   ctx.fillText(title.value, L.W / 2, headY)
   ctx.font = font(24)
   ctx.fillStyle = C.sub
-  ctx.fillText('倚声 · AI填词工坊', L.W / 2, headY + 46)
+  ctx.fillText('倚声 · 填词工坊', L.W / 2, headY + 46)
 
   // 正文
   if (bg.value === 'fan') drawPoemVertical(ctx, L, C, C.fanGeom)
@@ -374,7 +374,7 @@ function draw() {
     if (p) ctx.fillText(`意境：${p}`, L.W / 2, footY - 26)
     ctx.font = font(24)
     ctx.fillText(
-      `倚声 · AI填词工坊　|　格律校验通过　|　${new Date().toLocaleDateString('zh-CN')}`,
+      `倚声 · 填词工坊　|　格律校验通过　|　${new Date().toLocaleDateString('zh-CN')}`,
       L.W / 2,
       footY + 26
     )

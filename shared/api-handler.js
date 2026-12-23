@@ -177,6 +177,8 @@ async function readToken(env, request) {
 async function requireAdmin(env, request) {
   const t = await readToken(env, request)
   if (!t) return null
+  // 普通用户令牌不得进入后台：members 与 users 是两套表，id 可能相同，必须靠角色拦住
+  if (t.r === 'member') return null
   // 令牌签名有效 ≠ 会话还在（可能刚被「注销所有会话」清掉）
   if (t.sid) {
     const alive = await kvGet(env, SESSION_PREFIX + t.sid)
@@ -200,6 +202,7 @@ async function requireAdmin(env, request) {
  */
 const SESSION_TTL_SEC = 24 * 3600
 const SESSION_PREFIX = 'sess:'
+const MEMBER_SESSION_PREFIX = 'msess:'
 const LOCK_MAX_FAILS = 5      // 连续失败 5 次
 const LOCK_MINUTES = 15       // 锁定 15 分钟
 
@@ -261,6 +264,37 @@ async function createSession(env, user, request) {
   await kvPut(env, SESSION_PREFIX + sid, JSON.stringify(rec), SESSION_TTL_SEC)
   const token = await issueToken(env, user, SESSION_TTL_SEC / 3600, sid)
   return { token, sid, expiresIn: SESSION_TTL_SEC }
+}
+
+/** 普通用户会话：与后台会话分开前缀，角色固定为 member */
+async function createMemberSession(env, member, request) {
+  const sid = randomId(16)
+  const rec = {
+    uid: member.id,
+    username: member.username,
+    role: 'member',
+    ip: clientKey(request),
+    ua: String(request.headers.get('User-Agent') || '').slice(0, 200),
+    created: nowSec()
+  }
+  await kvPut(env, MEMBER_SESSION_PREFIX + sid, JSON.stringify(rec), SESSION_TTL_SEC)
+  const token = await issueToken(env, { id: member.id, username: member.username, role: 'member' }, SESSION_TTL_SEC / 3600, sid)
+  return { token, sid, expiresIn: SESSION_TTL_SEC }
+}
+
+async function requireMember(env, request) {
+  const t = await readToken(env, request)
+  if (!t || t.r !== 'member') return null
+  if (t.sid) {
+    const alive = await kvGet(env, MEMBER_SESSION_PREFIX + t.sid)
+    if (!alive) return null
+  }
+  try {
+    const row = await env.DB.prepare(`SELECT id, username, display_name, created_at FROM members WHERE id = ?`).bind(t.uid).first()
+    return row || null
+  } catch {
+    return null
+  }
 }
 
 async function destroySession(env, request) {
@@ -428,6 +462,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS login_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id INTEGER, username TEXT DEFAULT '', ip_address TEXT DEFAULT '', user_agent TEXT DEFAULT '', city TEXT DEFAULT '', success INTEGER DEFAULT 0, reason TEXT DEFAULT '', created_at TEXT DEFAULT (datetime('now')))`,
   `CREATE INDEX IF NOT EXISTS idx_login_logs_admin ON login_logs(admin_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_login_logs_time ON login_logs(created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT DEFAULT '', created_at TEXT DEFAULT (datetime('now')), last_login_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS ci_pai (id TEXT PRIMARY KEY, name TEXT NOT NULL, alias TEXT DEFAULT '', syllables TEXT DEFAULT '', sentences TEXT DEFAULT '', style_tag TEXT DEFAULT '', rhyme_type TEXT DEFAULT '', tones_json TEXT DEFAULT '', example TEXT DEFAULT '', example_author TEXT DEFAULT '', description TEXT DEFAULT '', sort_order INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, updated_at TEXT DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS poems (id INTEGER PRIMARY KEY AUTOINCREMENT, cipai_id TEXT NOT NULL, cipai_name TEXT NOT NULL, prompt TEXT DEFAULT '', content_json TEXT NOT NULL, content_text TEXT DEFAULT '', engine TEXT DEFAULT 'local', model TEXT DEFAULT '', visitor_id TEXT DEFAULT '', created_at TEXT DEFAULT (datetime('now')))`,
   `CREATE INDEX IF NOT EXISTS idx_poems_created ON poems(created_at DESC)`,
@@ -520,16 +555,47 @@ async function ensureSchema(env) {
 
 // ── 设置项 ──────────────────────────────────────────────────
 
+/**
+ * 展示层去掉「AI」字样
+ * ─────────────────────────────────────────────────────────────
+ * 代码里的默认文案已统一成「倚声 · 填词工坊」，但线上库里可能还留着旧站名、
+ * 旧文章标题与正文。这些旧值一旦被接口原样返回，页面、标题、搜索结果里就又会
+ * 冒出「AI」两个字。所以在接口出口统一清洗一遍：
+ *   ① 只改返回给前端的文案，不动数据库原值（后台重新保存后自然落成新文案）；
+ *   ② 先按语境换成更顺的说法，剩下的「AI」再统一换成「模型」；
+ *   ③ 用前后非拉丁字母的边界判断，避免误伤 CHAIR / DETAIL 这类英文单词。
+ */
+export function scrubAiCopy(v) {
+  if (typeof v !== 'string' || !v.includes('AI')) return v
+  return v
+    .replace(/AI\s*填词工坊/g, '填词工坊')
+    .replace(/\s*AI\s*写作工具/g, '智能写作工具')
+    .replace(/\s*AI\s*写作/g, '智能写作')
+    .replace(/\s*AI\s*能填/g, '机器也能填')
+    .replace(/(?<![A-Za-z])\s?AI\s*/g, '模型')
+}
+
+/** 站名 / 版权 / 描述这类会直接显示在页面上的设置项 */
+const DISPLAY_SETTING_KEYS = [
+  'site_name',
+  'site_desc',
+  'footer_note',
+  'copyright',
+  'seo_title',
+  'seo_desc',
+  'about_md'
+]
+
 const DEFAULT_SETTINGS = {
-  site_name: '倚声 · AI填词工坊',
+  site_name: '倚声 · 填词工坊',
   site_desc: '输入一段意境，选一个词牌，得一首合律的词。',
   // 站头/页脚的品牌记号。留空 ⇒ 前台渲染朱砂方印「倚」（与 favicon 同一枚记号）。
   // 1.0 时这里是 '🏮'；前台把那个旧默认值仍当作「未设置」，所以老库不用手工改。
   logo: '',
   favicon: '',
   footer_note: '倚声填词，以韵为骨。',
-  copyright: '© 倚声 · AI填词工坊',
-  seo_title: '倚声 · AI填词工坊 —— 合律填词，以韵为骨',
+  copyright: '© 倚声 · 填词工坊',
+  seo_title: '倚声 · 填词工坊 —— 合律填词，以韵为骨',
   seo_desc: '输入一段意境，选一个词牌，得一首合律的词。内置词林正韵与十个常用词牌格律。',
   social_weibo: '',
   social_github: '',
@@ -564,6 +630,10 @@ async function getSettings(env) {
     const { results } = await env.DB.prepare(`SELECT key, value FROM settings`).all()
     for (const r of results || []) if (r.key in out || true) out[r.key] = r.value
   } catch {}
+  // 老库里的旧站名 / 旧简介可能还带「AI」，出口处统一清洗
+  for (const k of DISPLAY_SETTING_KEYS) {
+    if (typeof out[k] === 'string') out[k] = scrubAiCopy(out[k])
+  }
   return out
 }
 
@@ -887,7 +957,7 @@ async function postChat(provider, messages, { maxTokens = 1200, noThink = false,
   if (!text) {
     const tip =
       reasoning.length > 0
-        ? `；思考段却有 ${reasoning.length} 字 —— 典型「推理模型没关掉思考」（把 AI_DISABLE_THINKING 设为 1）`
+        ? `；思考段却有 ${reasoning.length} 字 —— 典型「推理模型没关掉思考」（请在部署配置里把「关闭思考」开关设为 1）`
         : finish === 'length'
           ? '；finish_reason=length，额度被截断（思考未关或 max_tokens 太小）'
           : ''
@@ -948,7 +1018,7 @@ async function callUpstream(env, messages, opts = {}) {
   const maxTokens = opts.maxTokens ?? 1200
   const providers = resolveProviders(env, { only: opts.provider })
   if (!providers.length) {
-    throw new Error('没有任何可用的 AI 上游（未配置 Key：AI_API_KEY / SENSENOVA_API_KEY / INFERX_API_KEY）')
+    throw new Error('没有任何可用的模型上游（未配置密钥）')
   }
   /* deadline 由调用方传入时（例如「先润色、再填词」要共用一份总预算），
    * 就按它算剩余，不能各自再开一份 27s —— 那样两步加起来会撞上 CF 的 30s 上限。 */
@@ -1175,7 +1245,7 @@ function parseTheme(text) {
  * 润色意境。失败不抛错 —— 拿不到润色稿就照原话填，总比整首做不了强。
  */
 async function enrichTheme(env, raw, { timeoutMs, deadline } = {}) {
-  if (!hasAiUpstream(env)) return { ok: false, reason: '未配置 AI 上游' }
+  if (!hasAiUpstream(env)) return { ok: false, reason: '未配置模型上游' }
   const messages = [
     { role: 'system', content: '你是中文词学编辑，只输出 JSON。' },
     { role: 'user', content: buildThemePrompt(raw) }
@@ -1274,7 +1344,7 @@ function patchLinesWithEngine({ cipai, prompt, lines, badIndexes, seed }) {
 async function aiCompose(env, { cipai, prompt, theme, deadline }) {
   const providers = resolveProviders(env)
   if (!providers.length) {
-    return { ok: false, reason: '未配置任何 AI 上游（AI_API_KEY / SENSENOVA_API_KEY / INFERX_API_KEY 都为空）' }
+    return { ok: false, reason: '未配置任何模型上游（密钥均为空）' }
   }
   const baseMessages = [
     { role: 'system', content: '你是精通词律的中文古典诗词专家，只输出 JSON。' },
@@ -1351,7 +1421,7 @@ async function aiCompose(env, { cipai, prompt, theme, deadline }) {
     }
     errors.push(`${p.label}：${last || '失败'}`)
   }
-  return { ok: false, reason: errors.join('｜') || 'AI 通道失败' }
+  return { ok: false, reason: errors.join('｜') || '模型通道失败' }
 }
 
 /** 把 AI 给出的句子包装成与本地引擎一致的词作结构 */
@@ -1438,7 +1508,7 @@ async function aiStatusView({ url, request, env }) {
       deep: false,
       chain,
       ...meta,
-      hint: chain.length ? '加 ?deep=1 可逐个真发一条最小请求' : '一个 Key 都没配（AI_API_KEY / SENSENOVA_API_KEY / INFERX_API_KEY）'
+      hint: chain.length ? '加 ?deep=1 可逐个真发一条最小请求' : '一个模型密钥都没配（至少配置一家服务的 Key）'
     })
   }
   if (!(await rateLimit(env, `aistatus:${clientKey(request)}`, 6, 60))) {
@@ -1547,7 +1617,7 @@ async function route(path, method, ctx) {
     const body = await readJson(request)
     const raw = String(body.prompt || '').slice(0, 500).trim()
     if (raw.length < 4) return fail(400, '请先写下你的意境（至少几个字）')
-    if (!hasAiUpstream(env)) return fail(503, '未配置 AI 上游，暂时无法润色')
+    if (!hasAiUpstream(env)) return fail(503, '未配置模型上游，暂时无法润色')
     const r = await enrichTheme(env, raw, { timeoutMs: Math.max(4000, Math.min(12000, aiTimeoutMs(env))) })
     if (!r.ok) return fail(502, `润色未成功：${r.reason}`)
     return ok({
@@ -1627,15 +1697,15 @@ async function route(path, method, ctx) {
           if (still.length) {
             lines = null
             lineSources = null
-            engineNote = `AI 那一稿有 ${still.length} 处补不回来（${still.slice(0, 2).join('；')}），已改用本地格律引擎`
+            engineNote = `模型那一稿有 ${still.length} 处补不回来（${still.slice(0, 2).join('；')}），已改用本地格律引擎`
           }
         }
         if (lines) poem = wrapAiPoem(cipai, prompt, lines, ai.model)
       } else {
-        engineNote = `AI 通道未能完成（${ai.reason}），已改用本地格律引擎`
+        engineNote = `模型通道未能完成（${ai.reason}），已改用本地格律引擎`
       }
     } else {
-      engineNote = '未配置 AI 密钥，当前由本地格律引擎生成'
+      engineNote = '未配置模型密钥，当前由本地格律引擎生成'
     }
 
     if (!poem) {
@@ -1653,7 +1723,7 @@ async function route(path, method, ctx) {
     if (lineSources && lineSources.includes('engine')) {
       poem.lineSources = lineSources
       const idx = lineSources.map((s, i) => (s === 'engine' ? i + 1 : 0)).filter(Boolean)
-      poem.fixNote = `第 ${idx.join('、')} 句由本地格律引擎兜底（AI 那几句不合谱），其余为 AI 原句`
+      poem.fixNote = `第 ${idx.join('、')} 句由本地格律引擎兜底（那几句不合谱），其余为模型原句`
     }
 
     // 落库 + 计数
@@ -1855,7 +1925,14 @@ async function route(path, method, ctx) {
     )
       .bind(row.published_at || row.created_at)
       .first()
-    return ok({ ...mapPostRow(row), content_md: row.content_md, view_count: row.view_count + 1, comments, prev, next })
+    return ok({
+      ...mapPostRow(row),
+      content_md: scrubAiCopy(row.content_md),
+      view_count: row.view_count + 1,
+      comments,
+      prev: prev ? { ...prev, title: scrubAiCopy(prev.title) } : prev,
+      next: next ? { ...next, title: scrubAiCopy(next.title) } : next
+    })
   }
 
   // 同一个坑（见上一条注释）：中文别名编码后带 `%`，这里也必须按「非斜杠」匹配
@@ -2025,6 +2102,82 @@ async function route(path, method, ctx) {
     return new Response(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${siteOrigin}/sitemap.xml\n`, {
       headers: { 'Content-Type': 'text/plain; charset=utf-8' }
     })
+  }
+
+  // ══════════════════════════════════════════ 普通用户（注册 / 登录）
+  //
+  // 与后台账号完全隔离：独立 members 表、独立会话前缀、令牌带 role='member'。
+  // 后台路由的 requireAdmin 会拒绝任何 r='member' 的令牌，两套账号 id 撞车也不会串权。
+
+  if (path === '/auth/register' && method === 'POST') {
+    if (!(await rateLimit(env, `reg:${clientKey(request)}`, 10, 3600))) {
+      return fail(429, '注册请求过于频繁，请稍后再试')
+    }
+    const body = await readJson(request)
+    const username = String(body.username || '').trim()
+    const password = String(body.password || '')
+    const confirm = body.confirmPassword === undefined ? password : String(body.confirmPassword || '')
+    const displayName = String(body.displayName || '').trim().slice(0, 20) || username
+    if (!/^[\u4e00-\u9fa5A-Za-z0-9_]{2,16}$/.test(username)) {
+      return fail(400, '用户名需为 2–16 位中文、字母、数字或下划线')
+    }
+    if (password.length < 6 || password.length > 64) return fail(400, '密码长度需为 6–64 位')
+    if (password !== confirm) return fail(400, '两次输入的密码不一致')
+    const exists = await env.DB.prepare(`SELECT id FROM members WHERE username = ?`).bind(username).first()
+    if (exists) return fail(409, '这个用户名已被使用，换一个试试')
+    try {
+      const hash = await hashPassword(password)
+      const r = await env.DB.prepare(
+        `INSERT INTO members (username, password_hash, display_name) VALUES (?, ?, ?)`
+      )
+        .bind(username, hash, displayName)
+        .run()
+      const id = r?.meta?.last_row_id ?? null
+      const member = { id, username, display_name: displayName }
+      const sess = await createMemberSession(env, member, request)
+      return ok({
+        token: sess.token,
+        expiresIn: sess.expiresIn,
+        user: { id, username, displayName }
+      })
+    } catch (e) {
+      if (/UNIQUE/i.test(String(e?.message || ''))) return fail(409, '这个用户名已被使用，换一个试试')
+      throw e
+    }
+  }
+
+  if (path === '/auth/login' && method === 'POST') {
+    if (!(await rateLimit(env, `mlogin:${clientKey(request)}`, 20, 300))) {
+      return fail(429, '登录尝试过于频繁，请 5 分钟后再试')
+    }
+    const body = await readJson(request)
+    const username = String(body.username || '').trim()
+    const password = String(body.password || '')
+    if (!username || !password) return fail(400, '请输入用户名和密码')
+    const row = await env.DB.prepare(`SELECT * FROM members WHERE username = ?`).bind(username).first()
+    // 账号不存在时也走一次同等开销的校验，避免通过响应快慢枚举用户名
+    const stored = row?.password_hash || 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+    const good = await verifyPassword(password, stored)
+    if (!row || !good) return fail(401, '用户名或密码不正确')
+    await env.DB.prepare(`UPDATE members SET last_login_at = datetime('now') WHERE id = ?`).bind(row.id).run()
+    const sess = await createMemberSession(env, row, request)
+    return ok({
+      token: sess.token,
+      expiresIn: sess.expiresIn,
+      user: { id: row.id, username: row.username, displayName: row.display_name || row.username }
+    })
+  }
+
+  if (path === '/auth/me' && method === 'GET') {
+    const member = await requireMember(env, request)
+    if (!member) return fail(401, '请先登录')
+    return ok({ user: { id: member.id, username: member.username, displayName: member.display_name || member.username } })
+  }
+
+  if (path === '/auth/logout' && method === 'POST') {
+    const t = await readToken(env, request)
+    if (t?.r === 'member' && t.sid) await kvDel(env, MEMBER_SESSION_PREFIX + t.sid)
+    return ok({ ok: true })
   }
 
   // ══════════════════════════════════════════ 后台（需登录）
@@ -2270,7 +2423,15 @@ async function route(path, method, ctx) {
 
       const total = totalRow?.n || 0
       return ok({
-        list: (results || []).map((r) => ({ ...r, tags: safeJson(r.tags, []) })),
+        list: (results || []).map((r) => ({
+          ...r,
+          title: scrubAiCopy(r.title),
+          excerpt: scrubAiCopy(r.excerpt),
+          preview: scrubAiCopy(r.preview),
+          category: scrubAiCopy(r.category),
+          author: scrubAiCopy(r.author),
+          tags: safeJson(r.tags, []).map((t) => scrubAiCopy(t))
+        })),
         total,
         page,
         pageSize,
@@ -2360,7 +2521,7 @@ async function route(path, method, ctx) {
     if (m && method === 'GET') {
       const row = await env.DB.prepare(`SELECT * FROM blog_posts WHERE id = ?`).bind(parseInt(m[1], 10)).first()
       if (!row) return fail(404, '文章不存在')
-      return ok({ ...mapPostRow(row), content_md: row.content_md, status: row.status })
+      return ok({ ...mapPostRow(row), content_md: scrubAiCopy(row.content_md), status: row.status })
     }
     if (m && ['PUT', 'PATCH'].includes(method)) {
       const id = parseInt(m[1], 10)
@@ -2454,7 +2615,11 @@ async function route(path, method, ctx) {
 
       const total = totalRow?.n || 0
       return ok({
-        list: results || [],
+        list: (results || []).map((r) => ({
+          ...r,
+          author_name: scrubAiCopy(r.author_name),
+          post_title: scrubAiCopy(r.post_title)
+        })),
         total,
         page,
         pageSize,
@@ -2976,9 +3141,22 @@ async function route(path, method, ctx) {
         previous: { generate: prev.generate || 0, view: prev.view || 0, share: prev.share || 0, comment: prev.comment || 0 },
         poemsByCipai: byCipai.results || [],
         series: seriesArr,
-        topPosts: topPosts.results || [],
-        recent: recent.results || [],
-        recentPoems: recentPoems.results || [],
+        topPosts: (topPosts.results || []).map((r) => ({
+          ...r,
+          title: scrubAiCopy(r.title),
+          category: scrubAiCopy(r.category)
+        })),
+        recent: (recent.results || []).map((r) => ({
+          ...r,
+          text: scrubAiCopy(r.text),
+          post_title: scrubAiCopy(r.post_title),
+          who: scrubAiCopy(r.who)
+        })),
+        recentPoems: (recentPoems.results || []).map((r) => ({
+          ...r,
+          prompt: scrubAiCopy(r.prompt),
+          preview: scrubAiCopy(r.preview)
+        })),
         favorites: favoriteAgg.results || []
       })
     }
@@ -2997,13 +3175,13 @@ function buIdOf(x) {
 function mapPostRow(r) {
   return {
     id: r.id,
-    title: r.title,
+    title: scrubAiCopy(r.title),
     slug: r.slug,
-    excerpt: r.excerpt,
+    excerpt: scrubAiCopy(r.excerpt),
     cover_image: r.cover_image,
-    category: r.category,
-    tags: safeJson(r.tags, []),
-    author: r.author,
+    category: scrubAiCopy(r.category),
+    tags: safeJson(r.tags, []).map((t) => scrubAiCopy(t)),
+    author: scrubAiCopy(r.author),
     view_count: r.view_count,
     share_count: r.share_count,
     like_count: r.like_count,

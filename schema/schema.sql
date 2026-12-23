@@ -27,6 +27,18 @@ CREATE TABLE IF NOT EXISTS users (
   created_at    TEXT DEFAULT (datetime('now'))
 );
 
+-- ── 普通用户（前台注册 / 登录）────────────────────────────────
+-- 与后台管理员 users 表完全隔离：前台账号只有用户名 + 密码散列，
+-- 不参与任何后台鉴权（服务端查令牌角色 r='member' 直接拒绝进入 /admin）。
+CREATE TABLE IF NOT EXISTS members (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  username      TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,          -- 格式 pbkdf2$迭代数$盐$散列
+  display_name  TEXT DEFAULT '',
+  created_at    TEXT DEFAULT (datetime('now')),
+  last_login_at TEXT
+);
+
 -- ── 登录历史 ─────────────────────────────────────────────────
 -- 供「设置 → 管理员设置 → 登录历史」使用；成功与失败都记。
 CREATE TABLE IF NOT EXISTS login_logs (
