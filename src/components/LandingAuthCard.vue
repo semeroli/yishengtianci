@@ -10,7 +10,8 @@
  *   落纸成笺（卡片入场）→ 朱砂落印（印章 + 印晕）→ 题字浮现（品牌行）
  *   → 栏线生长 / 菱形旋入 → 输入框错峰上浮 → 聚焦墨线展开
  *   → 按钮流光 / 按压回弹 → 错误提示轻抖 → 登录成功勾选 + 朱砂光环。
- * 全部动效都在 prefers-reduced-motion 下关闭；入场动画只播一次，
+ * 系统开启「减少动态效果」时关闭大位移与旋转缩放，只保留轻柔的显影与颜色反馈；
+ * 入场动画只播一次，
  * 登录 / 注册切换时只保留轻量的面板淡入，不重新拖慢操作。
  */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -994,61 +995,124 @@ onBeforeUnmount(() => window.clearTimeout(readyTimer))
   transform: translateX(-3px);
 }
 
-/* 入场动画只播一次：卡片就绪后，登录 / 注册切换不再重放整串延迟动画 */
-.auth-card.is-ready .auth-title,
-.auth-card.is-ready .auth-sub,
-.auth-card.is-ready .auth-rule::before,
-.auth-card.is-ready .auth-rule i,
-.auth-card.is-ready .auth-field,
-.auth-card.is-ready .auth-submit,
-.auth-card.is-ready .auth-switch {
-  animation: none;
+/* 入场动画只播一次：卡片就绪后，登录 / 注册切换不再重放整串延迟动画。
+   只约束「正常动效」环境；系统开启「减少动态效果」时走下面那套轻柔显影。 */
+@keyframes authSoftIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes authRingSoft {
+  0% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-card.is-ready .auth-title,
+  .auth-card.is-ready .auth-sub,
+  .auth-card.is-ready .auth-rule::before,
+  .auth-card.is-ready .auth-field,
+  .auth-card.is-ready .auth-submit,
+  .auth-card.is-ready .auth-switch {
+    animation: none;
+  }
 }
 
+/* 系统开启「减少动态效果」（Windows 关闭了「动画效果」、部分远程桌面/虚拟机默认如此）时：
+   不做位移 / 旋转 / 缩放，但保留轻柔的显影与颜色反馈 —— 仍然看得出界面在「动」，
+   而不是像静态图片一样整块贴上去。 */
 @media (prefers-reduced-motion: reduce) {
-  .auth-card,
-  .auth-card::before,
-  .auth-card::after,
-  .auth-corner,
-  .auth-seal,
-  .auth-seal::after,
-  .auth-brand-txt b,
-  .auth-brand-txt em,
-  .auth-pane,
-  .auth-title,
-  .auth-sub,
-  .auth-rule::before,
-  .auth-rule i,
-  .auth-field,
-  .auth-err,
-  .auth-submit,
-  .auth-submit::before,
-  .auth-switch,
-  .auth-back,
-  .auth-tick,
-  .auth-spin {
-    animation: none !important;
+  .auth-card {
+    animation: authSoftIn 460ms ease both;
   }
-  .auth-card,
-  .auth-field,
-  .auth-field::after,
-  .auth-ico,
-  .auth-eye,
-  .auth-eye svg,
-  .auth-submit,
-  .auth-submit::before,
-  .auth-switch button,
-  .auth-back,
-  .auth-back span {
-    transition: none !important;
+  .auth-card::before {
+    animation: none;
+    opacity: 0.82;
+  }
+  .auth-corner {
+    animation: authSoftIn 320ms ease 180ms both;
+  }
+  .auth-card.is-ok::after {
+    animation: authRingSoft 520ms ease-out both;
+  }
+  .auth-seal {
+    animation: authSoftIn 340ms ease 100ms both;
+  }
+  .auth-card.is-ok .auth-seal {
+    animation: authSoftIn 240ms ease both;
+  }
+  .auth-seal::after {
+    animation: none;
+  }
+  .auth-brand-txt b {
+    animation: authSoftIn 340ms ease 140ms both;
+  }
+  .auth-brand-txt em {
+    animation: authSoftIn 340ms ease 190ms both;
+  }
+  .auth-pane {
+    animation: authSoftIn 260ms ease both;
+  }
+  .auth-title {
+    animation: authSoftIn 320ms ease 140ms both;
+  }
+  .auth-sub {
+    animation: authSoftIn 320ms ease 180ms both;
+  }
+  .auth-rule::before {
+    animation: authSoftIn 320ms ease 180ms both;
+  }
+  .auth-rule i {
+    animation: authSoftIn 320ms ease 240ms both;
+  }
+  .auth-field {
+    animation: authSoftIn 320ms ease var(--d, 0.2s) both;
+  }
+  .auth-submit {
+    animation: authSoftIn 320ms ease 340ms both;
+  }
+  .auth-switch {
+    animation: authSoftIn 320ms ease 380ms both;
+  }
+  .auth-back {
+    animation: authSoftIn 320ms ease 420ms both;
+  }
+  .auth-err {
+    animation: authSoftIn 240ms ease both;
+  }
+  .auth-tick {
+    animation: authSoftIn 200ms ease both;
+  }
+  .auth-spin {
+    animation: authSpin 1.2s linear infinite;
+  }
+
+  /* 悬停 / 按压只变颜色、阴影与下划线，不做位移、缩放或流光扫过 */
+  .auth-submit::before {
+    display: none;
   }
   .auth-submit:hover:not(:disabled),
   .auth-submit:active:not(:disabled) {
     transform: none;
   }
-  .auth-field:focus-within .auth-ico,
+  .auth-field:focus-within .auth-ico {
+    transform: none;
+  }
+  .auth-eye.on svg,
+  .auth-eye:active svg {
+    transform: none;
+  }
   .auth-back:hover span {
     transform: none;
+  }
+  .auth-switch button:hover {
+    text-underline-offset: 4px;
   }
 }
 </style>
