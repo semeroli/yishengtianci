@@ -1068,74 +1068,80 @@ onBeforeUnmount(() => window.clearTimeout(readyTimer))
   }
 }
 
+/* ⚠️ 这一段的 animation 声明必须带 !important：
+ *   main.css 有一条全局的 reduce 规则（`* { animation-duration: .01ms !important;
+ *   animation-iteration-count: 1 !important }`），普通声明会被它压成 0.01ms，
+ *   表现就是「reduce 环境下登录卡片一点动效都看不到」。加 !important 后
+ *   类选择器优先级高于 `*`，这里列出的轻量动效才会真正跑起来。
+ */
 @media (prefers-reduced-motion: reduce) {
   .auth-card {
-    animation: authCardInLite 680ms var(--auth-ease) 80ms both;
+    animation: authCardInLite 680ms var(--auth-ease) 80ms both !important;
   }
   .auth-card::before {
-    animation: authGlow 9s ease-in-out infinite alternate;
+    animation: authGlow 9s ease-in-out infinite alternate !important;
   }
   .auth-corner {
-    animation: authCorner 480ms var(--auth-ease) 360ms both;
+    animation: authCorner 480ms var(--auth-ease) 360ms both !important;
   }
   .auth-seal {
-    animation: authStampLite 560ms var(--auth-ease) 280ms both;
+    animation: authStampLite 560ms var(--auth-ease) 280ms both !important;
   }
   .auth-seal::after {
-    animation: authSealRing 820ms ease-out 820ms both;
+    animation: authSealRing 820ms ease-out 820ms both !important;
   }
   .auth-card.is-ok .auth-seal {
-    animation: authSealPop 560ms var(--auth-ease) both;
+    animation: authSealPop 560ms var(--auth-ease) both !important;
   }
   .auth-card.is-ok::after {
-    animation: authOkRing 620ms ease-out both;
+    animation: authOkRing 620ms ease-out both !important;
   }
   .auth-brand-txt b {
-    animation: authUp 480ms var(--auth-ease) 340ms both;
+    animation: authUp 480ms var(--auth-ease) 340ms both !important;
   }
   .auth-brand-txt em {
-    animation: authUp 480ms var(--auth-ease) 400ms both;
+    animation: authUp 480ms var(--auth-ease) 400ms both !important;
   }
   .auth-pane {
-    animation: authPaneIn 300ms ease both;
+    animation: authPaneIn 300ms ease both !important;
   }
   .auth-title {
-    animation: authUp 520ms var(--auth-ease) 180ms both;
+    animation: authUp 520ms var(--auth-ease) 180ms both !important;
   }
   .auth-sub {
-    animation: authUp 520ms var(--auth-ease) 240ms both;
+    animation: authUp 520ms var(--auth-ease) 240ms both !important;
   }
   .auth-rule::before {
-    animation: authRule 640ms var(--auth-ease) 260ms both;
+    animation: authRule 640ms var(--auth-ease) 260ms both !important;
   }
   .auth-rule i {
     animation:
       authDiamondLite 460ms var(--auth-ease) 380ms both,
-      authBreath 4.4s ease-in-out 1.1s infinite;
+      authBreath 4.4s ease-in-out 1.1s infinite !important;
   }
   .auth-field {
-    animation: authUp 520ms var(--auth-ease) var(--d, 0.4s) both;
+    animation: authUp 520ms var(--auth-ease) var(--d, 0.4s) both !important;
   }
   .auth-submit {
-    animation: authUp 520ms var(--auth-ease) 0.62s both;
+    animation: authUp 520ms var(--auth-ease) 0.62s both !important;
   }
   .auth-switch {
-    animation: authUp 500ms var(--auth-ease) 0.7s both;
+    animation: authUp 500ms var(--auth-ease) 0.7s both !important;
   }
   .auth-back {
-    animation: authUp 500ms var(--auth-ease) 0.78s both;
+    animation: authUp 500ms var(--auth-ease) 0.78s both !important;
   }
   .auth-err {
-    animation: authFadeIn 240ms ease both;
+    animation: authFadeIn 240ms ease both !important;
   }
   .auth-tick {
-    animation: authTick 340ms var(--auth-ease) both;
+    animation: authTick 340ms var(--auth-ease) both !important;
   }
   .auth-spin {
-    animation: authSpin 1.2s linear infinite;
+    animation: authSpin 1.2s linear infinite !important;
   }
   .auth-submit.is-busy::before {
-    animation-duration: 1.8s;
+    animation-duration: 1.8s !important;
   }
 }
 </style>

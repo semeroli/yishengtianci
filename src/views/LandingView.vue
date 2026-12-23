@@ -24,6 +24,7 @@ import { computed, onMounted, ref } from 'vue'
 import { Api } from '../api.js'
 import { setSeo, websiteJsonLd } from '../utils/seo.js'
 import LandingAuthCard from '../components/LandingAuthCard.vue'
+import HeroScene from '../components/HeroScene.vue'
 import heroArt from '../assets/hero-ink.jpg'
 
 /* ═══════════════ 格律演示 ═══════════════
@@ -146,7 +147,10 @@ onMounted(async () => {
   <div class="lp">
     <!-- ══════════════════ ① 首屏：水墨山水 + 登录卡片 ══════════════════ -->
     <section id="hero" class="lp-hero">
-      <div class="lp-hero-art" :style="{ backgroundImage: `url(${heroArt})` }" aria-hidden="true"></div>
+      <!-- 水墨底图 + 点景动画（枫叶落 / 飞鸟飞 / 船儿荡 / 芦苇摇），坐标与底图 1:1 -->
+      <div class="lp-hero-art" :style="{ backgroundImage: `url(${heroArt})` }" aria-hidden="true">
+        <HeroScene />
+      </div>
       <div class="lp-hero-veil" aria-hidden="true"></div>
 
       <div class="lp-hero-inner">
