@@ -14,7 +14,8 @@
  *
  * 首屏（①）按设计图排布：写实水墨山水底图 + 竖排题诗 + 主文案 + 四个数据药丸，
  * 右侧是登录 / 注册卡片（components/LandingAuthCard.vue）。底图 hero-ink.jpg
- * 的纸色已白点归一到 --paper，暗色主题下自动反相成夜山。
+ * 的纸色已白点归一到 --paper，暗色主题下自动反相成夜山；
+ * 底图上叠一段写实水墨动态影像（components/HeroBackdrop.vue）。
  *
  * 一条硬规矩：**页面上出现的每一个数字，都必须是真的。**
  *   词牌数、韵部数、韵字数全部从接口现算；接口没通才退回与真实值一致的兜底。
@@ -24,7 +25,7 @@ import { computed, onMounted, ref } from 'vue'
 import { Api } from '../api.js'
 import { setSeo, websiteJsonLd } from '../utils/seo.js'
 import LandingAuthCard from '../components/LandingAuthCard.vue'
-import HeroScene from '../components/HeroScene.vue'
+import HeroBackdrop from '../components/HeroBackdrop.vue'
 import heroArt from '../assets/hero-ink.jpg'
 
 /* ═══════════════ 格律演示 ═══════════════
@@ -147,9 +148,9 @@ onMounted(async () => {
   <div class="lp">
     <!-- ══════════════════ ① 首屏：水墨山水 + 登录卡片 ══════════════════ -->
     <section id="hero" class="lp-hero">
-      <!-- 水墨底图 + 点景动画（枫叶落 / 飞鸟飞 / 船儿荡 / 芦苇摇），坐标与底图 1:1 -->
+      <!-- 水墨底图 + 写实动态影像（云雾 / 涟漪 / 小舟 / 芦苇 / 落叶 / 飞鸟），首帧与底图对齐 -->
       <div class="lp-hero-art" :style="{ backgroundImage: `url(${heroArt})` }" aria-hidden="true">
-        <HeroScene />
+        <HeroBackdrop />
       </div>
       <div class="lp-hero-veil" aria-hidden="true"></div>
 

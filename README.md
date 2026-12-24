@@ -365,7 +365,7 @@ npm run deploy        # = vite build && wrangler pages deploy dist
 未登录时顶栏只留「开始填词」，已登录显示用户名与退出。**`/studio` 只对已登录会员开放**：
 未登录直接访问（或点「开始填词」、导航「填词」、词牌卡片等任何 `/studio` 入口）都会被
 `router.beforeEach` 送回 `/#login`，滚动到登录卡片并提示先登录或注册；登录 / 注册成功后自动进入工作台。
-首屏底图 `src/assets/hero-ink.jpg` 的纸色已归一到 `--paper`，暗色主题反相为夜山。
+首屏底图 `src/assets/hero-ink.jpg` 的纸色已归一到 `--paper`，暗色主题反相为夜山；其上叠一段写实水墨动态影像 `public/media/hero-ink-loop.mp4`（10 秒 720P，由同一张底图生成，云雾/涟漪/小舟/芦苇/落叶/飞鸟），由 `src/components/HeroBackdrop.vue` 负责循环淡入淡出、离屏暂停；`prefers-reduced-motion` 或省流量模式不加载视频，只留静态底图。
 
 **挪地址时注意**：站内所有「去填词」的入口（`AppHeader` 导航、`AppFooter`、`NotFoundView`、
 `BlogPostView` 面包屑、落地页全部 CTA）都必须指向 `/studio`；只有品牌 logo、后台「回到前台」
