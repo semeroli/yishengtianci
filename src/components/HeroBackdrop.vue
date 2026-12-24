@@ -11,11 +11,12 @@
  *   · 默认先显示静态底图；视频能播时淡入；
  *   · 片尾前 1s 淡出回静态底图，循环回到开头再淡入，掩盖首尾帧差异；
  *   · 滚出视口自动暂停，回到视口再播，不白耗性能与电量；
- *   · prefers-reduced-motion 或省流量模式下不加载视频，只留静态水墨底图。
+ *   · 省流量模式下不加载视频，只留静态水墨底图。
+ *     注意：不因 prefers-reduced-motion 关闭（与系统「动画效果」开关无关，
+ *     很多 Windows 机器默认就是 reduce，关掉会导致首屏永远只剩静态图）。
  *
  * 视频 src 在 onMounted 里才赋值（模板里不写 <source>）：预渲染出的静态 HTML
- * 与客户端首次渲染完全一致，不会出现水合不匹配；减少动态效果的用户也不会
- * 因为静态 HTML 里带着视频而先下载/播放一下。
+ * 与客户端首次渲染完全一致，不会出现水合不匹配。
  *
  * 深色主题下无需单独处理：视频在 .lp-hero-art 内部，随统一滤镜一起反相成夜山。
  */
@@ -28,8 +29,6 @@ const ready = ref(false)
 const fading = ref(false)
 let observer = null
 
-const prefersReduced = () =>
-  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const prefersSaveData = () =>
   typeof navigator !== 'undefined' && !!navigator.connection?.saveData
 
@@ -61,8 +60,8 @@ function onFirstPointer() {
 }
 
 onMounted(() => {
-  // 减少动态效果 / 省流量：不给视频赋 src，直接看静态水墨底图
-  if (prefersReduced() || prefersSaveData()) return
+  // 省流量：不给视频赋 src，直接看静态水墨底图
+  if (prefersSaveData()) return
   const v = videoEl.value
   if (!v) return
   v.src = VIDEO_SRC
